@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { browserChrome } from './browser';
 import { chipStack } from './components/Chips';
-import { cutCard, hiLo, makeShoe, maxBet, newGame, reducer, type Card, type Game } from './game';
+import {
+  credits,
+  cutCard,
+  hiLo,
+  makeShoe,
+  maxBet,
+  newGame,
+  reducer,
+  type Card,
+  type Game,
+} from './game';
 import { setLanguage, t, tSituation, tx } from './i18n';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings';
 import { advise } from './strategy';
@@ -122,6 +132,8 @@ describe('Vietnamese', () => {
     setLanguage('vi');
     expect(tx('Your turn · hand 2')).toBe('Lượt bạn · tay 2');
     expect(tSituation('Hand 1 · 10♠ 2♠ (12) vs 6♠')).toBe('Tay 1 · 10♠ 2♠ (12) gặp 6♠');
+    expect(tSituation('A♠ 6♠ (soft 17) vs 6♠')).toBe('A♠ 6♠ (17 mềm) gặp 6♠');
+    expect(credits(2500.5)).toBe('2.500,5');
     const messages = [
       ...sources['./game.ts'].matchAll(/^.*(?:'([A-Z][^'\n]*[.?…])'|(Dealer’s turn))/gm),
     ]

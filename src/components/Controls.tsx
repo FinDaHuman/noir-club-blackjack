@@ -30,6 +30,9 @@ export function Controls({
   settings,
   showHint,
   openBet,
+  betInvalid,
+  setBetInvalid,
+  resting,
   browserMenu,
 }: {
   game: Game;
@@ -38,6 +41,9 @@ export function Controls({
   settings: Settings;
   showHint: () => void;
   openBet: () => void;
+  betInvalid: boolean;
+  setBetInvalid: (invalid: boolean) => void;
+  resting: boolean;
   browserMenu: boolean;
 }) {
   const shortcut = (action: ShortcutAction) =>
@@ -52,14 +58,24 @@ export function Controls({
   const max = Math.max(MIN_BET, maxBet(game));
   const [draft, setDraft] = useState(String(game.bet));
   useEffect(() => {
-    setDraft(String(game.bet));
-  }, [game.bet, game.phase]);
+    if (!betInvalid) setDraft(String(game.bet));
+  }, [game.bet, game.phase, betInvalid]);
+  const bet = (amount: number) => {
+    setBetInvalid(false);
+    act({ type: 'BET', amount });
+  };
   const pointer = useRef('');
+  const touched = () => pointer.current === 'touch' || pointer.current === 'pen';
   const commitBet = () => {
     // An emptied field keeps the previous wager instead of silently choosing the minimum.
     const amount = draft.trim() === '' ? game.bet : Number(draft);
-    act({ type: 'BET', amount });
-    setDraft(String(Math.max(MIN_BET, Math.min(max, Math.round(amount)))));
+    // A wager outside the limits is shown as a mistake, never replaced and staked.
+    if (!Number.isInteger(amount) || amount < MIN_BET || amount > max) {
+      setBetInvalid(true);
+      return;
+    }
+    setDraft(String(amount));
+    bet(amount);
   };
   const enabled = {
     HIT: playing,
@@ -70,8 +86,8 @@ export function Controls({
   };
   return (
     <footer className={`control-deck ${betting ? 'is-betting' : 'is-playing'}`}>
-      <div className="bankroll">
-        <span className="eyeline">{t('Bankroll')}</span>
+      <div className={`bankroll ${game.balance < 0 ? 'in-debt' : ''}`}>
+        <span className="eyeline">{t(game.balance < 0 ? 'In debt' : 'Bankroll')}</span>
         <div>
           <Coins size={22} strokeWidth={1.4} />
           <strong>{credits(game.balance)}</strong>
@@ -83,7 +99,7 @@ export function Controls({
             <>
               {t('Bet')}
               {!broke && (
-                <small>
+                <small id="wager-limits" className={betInvalid ? 'limits-error' : ''}>
                   {MIN_BET}–{max}
                 </small>
               )}
@@ -97,13 +113,15 @@ export function Controls({
             className="adjust"
             aria-label={t('Decrease bet')}
             disabled={!betting || broke || game.bet <= MIN_BET}
-            onClick={() => act({ type: 'BET', amount: Math.ceil(game.bet / 5) * 5 - 5 })}
+            onClick={() => bet(Math.ceil(game.bet / 5) * 5 - 5)}
           >
             <Minus size={16} />
           </button>
           <input
             id="wager"
             aria-label={t('Bet amount')}
+            aria-invalid={betInvalid}
+            aria-describedby="wager-limits"
             title={t('Type any whole number')}
             inputMode="numeric"
             type="number"
@@ -116,10 +134,10 @@ export function Controls({
             // It opens on click: opening earlier would land the same tap on one of its keys.
             onPointerDown={(e) => (pointer.current = e.pointerType)}
             onMouseDown={(e) => {
-              if (pointer.current === 'touch') e.preventDefault();
+              if (touched()) e.preventDefault();
             }}
             onClick={() => {
-              if (pointer.current === 'touch') openBet();
+              if (touched()) openBet();
             }}
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setDraft(e.target.value)}
@@ -132,7 +150,7 @@ export function Controls({
             className="adjust"
             aria-label={t('Increase bet')}
             disabled={!betting || broke || game.bet >= max}
-            onClick={() => act({ type: 'BET', amount: Math.floor(game.bet / 5) * 5 + 5 })}
+            onClick={() => bet(Math.floor(game.bet / 5) * 5 + 5)}
           >
             <Plus size={16} />
           </button>
@@ -147,7 +165,7 @@ export function Controls({
               disabled={n > maxBet(game)}
               aria-label={t('Bet {amount} credits', { amount: n })}
               aria-pressed={game.bet === n}
-              onClick={() => act({ type: 'BET', amount: n })}
+              onClick={() => bet(n)}
             >
               <span>{n}</span>
             </button>
@@ -164,7 +182,7 @@ export function Controls({
               broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in',
             )}
             aria-keyshortcuts={shortcut('DEAL')}
-            disabled={!broke && !canDeal(game)}
+            disabled={resting || (!broke && !canDeal(game))}
             onClick={() => (broke ? continueSession() : act({ type: 'DEAL' }))}
           >
             {t(broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in')}

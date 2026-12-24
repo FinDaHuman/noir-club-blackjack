@@ -74,7 +74,7 @@ export function Strategy({ game, close }: { game: Game; close: () => void }) {
       </ol>
       <section className="strategy-finder" aria-labelledby="finder-title">
         <h3 id="finder-title">{t('Explore a situation')}</h3>
-        <div className="strategy-tabs" aria-label="Hand category">
+        <div className="strategy-tabs" aria-label={t('Hand category')}>
           {kinds.map((k) => (
             <button
               key={k.kind}
@@ -146,7 +146,10 @@ export function Strategy({ game, close }: { game: Game; close: () => void }) {
           </p>
         </div>
       </section>
-      <section className="strategy-chart" aria-label={`${selected.title} strategy chart`}>
+      <section
+        className="strategy-chart"
+        aria-label={t('{title} strategy chart', { title: t(selected.title) })}
+      >
         <h3>
           {t(selected.title)} <span>{t('Dealer upcard')} →</span>
         </h3>
@@ -163,7 +166,7 @@ export function Strategy({ game, close }: { game: Game; close: () => void }) {
           className="strategy-scroll"
           tabIndex={0}
           role="region"
-          aria-label="Scrollable strategy table"
+          aria-label={t('Scrollable strategy table')}
         >
           <table>
             <caption>{t(selected.title)} · 4–8 decks, S17, DAS, LS</caption>
@@ -193,7 +196,12 @@ export function Strategy({ game, close }: { game: Game; close: () => void }) {
                       <td key={d}>
                         <button
                           className={`strategy-cell move-${move} ${selectedRow === n && dealer === d ? 'selected-cell' : ''}`}
-                          aria-label={`${kind} ${handName(kind, n)} versus ${cardName(d)}: ${MOVE_NAMES[move]}`}
+                          aria-label={t('{kind} {hand} versus {dealer}: {move}', {
+                            kind: t(kind),
+                            hand: handName(kind, n),
+                            dealer: cardName(d),
+                            move: t(MOVE_NAMES[move]),
+                          })}
                           aria-pressed={selectedRow === n && dealer === d}
                           onClick={() => {
                             setTotal(n);

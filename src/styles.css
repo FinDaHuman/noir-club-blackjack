@@ -973,6 +973,16 @@ nav {
   -webkit-appearance: none;
   margin: 0;
 }
+.bet-input input[aria-invalid='true'] {
+  border-color: #f0907a;
+  box-shadow: 0 0 0 2px #f0907a66;
+}
+.eyeline .limits-error,
+.in-debt .eyeline {
+  color: #f8b49e;
+  font-weight: 600;
+  opacity: 1;
+}
 .bet-input input:disabled {
   opacity: 0.85;
   border-color: #d7b78040;
@@ -2451,13 +2461,9 @@ select {
     gap: 0;
   }
   .nav-button {
-    min-width: 46px;
-    padding: 4px 2px;
-    font-size: 11px;
-    letter-spacing: -0.1px;
-  }
-  :lang(vi) .nav-button {
-    font-size: 10px;
+    min-width: 44px;
+    padding: 4px 1px;
+    font-size: 12px;
     letter-spacing: -0.3px;
   }
   .fullscreen-button {
@@ -2601,9 +2607,6 @@ select {
   .dialog h2 {
     font-size: 21px;
   }
-  .browser-menu .dialog {
-    padding-bottom: 84px;
-  }
   .guide-section,
   .settings-section {
     padding: 15px 14px;
@@ -2637,7 +2640,12 @@ select {
     top: 64px;
   }
 }
-@media (max-width: 389px) {
+@media (max-width: 350px) {
+  .nav-button span {
+    display: none;
+  }
+}
+@media (max-width: 439px) {
   .brand > div {
     display: none;
   }
@@ -3075,6 +3083,155 @@ select {
     width: 100%;
     min-height: 40px;
     padding: 3px;
+  }
+}
+
+/* ---------- Phones on their side with a floating browser menu ----------
+   The menu covers a 46px circle, 22 to 68px above the bottom centre. The last row leaves a hole
+   for it instead of spending height the table does not have. */
+.app.browser-menu .dialog {
+  padding-bottom: 84px;
+}
+@media (max-height: 540px) and (min-width: 480px) {
+  .browser-menu .control-deck,
+  .browser-menu .control-deck.is-playing {
+    gap: 6px 14px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .browser-menu .control-deck.is-playing {
+    grid-template-columns: 1fr auto;
+  }
+  .browser-menu .control-deck .actions {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) 60px repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .browser-menu .playing-actions button,
+  .browser-menu .playing-actions button:nth-of-type(n + 4) {
+    grid-column: span 2;
+  }
+  .browser-menu .playing-actions button:nth-of-type(4) {
+    grid-column: 8 / span 3;
+  }
+  .browser-menu .playing-actions button:nth-of-type(5) {
+    grid-column: span 3;
+  }
+  .browser-menu .playing-actions.has-hint button:nth-of-type(4) {
+    grid-column: 8 / span 2;
+  }
+  .browser-menu .playing-actions.has-hint button:nth-of-type(5),
+  .browser-menu .playing-actions .action-hint {
+    grid-column: span 2;
+  }
+  .browser-menu .betting-actions .deal-button {
+    grid-column: 8 / span 6;
+  }
+  .browser-menu .betting-actions.has-hint .deal-button {
+    grid-column: 8 / span 4;
+  }
+  .browser-menu .has-hint.betting-actions .action-hint {
+    grid-column: span 2;
+  }
+  .browser-menu .insurance-actions > button {
+    grid-column: 1 / span 6;
+  }
+  .browser-menu .insurance-actions > button + button {
+    grid-column: 8 / span 6;
+  }
+  .browser-menu .insurance-actions.has-hint > button + button {
+    grid-column: 8 / span 4;
+  }
+  .browser-menu .insurance-actions .action-hint {
+    grid-column: span 2;
+  }
+  .browser-menu .insurance-actions:not(.has-hint) .action-hint {
+    display: none;
+  }
+  .browser-menu .action-hint > small {
+    display: none;
+  }
+  .browser-menu .actions .strategy-hint-button {
+    width: 100%;
+    min-height: 40px;
+    padding: 3px;
+  }
+  .browser-menu .browser-gap {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: 6px;
+    width: calc(50% - 50px);
+    height: 40px;
+    justify-content: center;
+    gap: 5px;
+  }
+  .browser-menu .is-playing .browser-gap {
+    display: none;
+  }
+  .browser-menu .browser-gap span {
+    width: auto;
+  }
+  .browser-menu .chips {
+    padding-bottom: 0;
+  }
+}
+@media (max-height: 540px) and (min-width: 480px) and (max-width: 680px) {
+  .browser-menu .is-betting .adjust {
+    display: none;
+  }
+}
+/* What is left of a 360px-wide phone on its side once the browser bars are showing. */
+@media (max-height: 330px) and (min-width: 480px) {
+  .topbar {
+    height: 40px;
+  }
+  .nav-button {
+    min-height: 40px;
+  }
+  .table {
+    padding: 4px 8px 9px;
+  }
+  .table-message,
+  .with-feedback .table-message {
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 2px;
+  }
+  .table-message > small,
+  .decision-feedback span {
+    display: none;
+  }
+  .decision-feedback {
+    min-height: 24px;
+    padding: 0 12px;
+  }
+  .shoe,
+  .discards {
+    bottom: 4px;
+  }
+  .hand,
+  .empty-seat {
+    --card-w: clamp(34px, calc((var(--stage-height) - 83px) / 1.44), 112px);
+  }
+  .many-hands .player-hand {
+    --card-w: min(
+      clamp(34px, calc((var(--stage-height) - 83px) / 1.44), 112px),
+      calc(42vw / var(--seats))
+    );
+  }
+  .hand-status {
+    height: 15px;
+  }
+  .bet-spot {
+    width: 70px;
+    margin: 8px;
+    gap: 1px;
+  }
+  .bet-spot .chip-stack {
+    --disc: 22px;
   }
 }
 

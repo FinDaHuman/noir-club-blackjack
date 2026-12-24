@@ -28,7 +28,7 @@ export type Settings = {
   felt: 'emerald' | 'midnight' | 'burgundy';
   cardBack: 'emerald' | 'sapphire' | 'ruby';
   menuSpace: 'auto' | 'on' | 'off';
-  language: 'auto' | 'en' | 'vi';
+  language: 'en' | 'vi';
   keys: Record<ShortcutAction, string>;
 };
 export const DEFAULT_SETTINGS: Settings = {
@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   felt: 'emerald',
   cardBack: 'emerald',
   menuSpace: 'auto',
-  language: 'auto',
+  language: 'en',
   keys: { HIT: 'h', STAND: 's', DOUBLE: 'd', SPLIT: 'p', SURRENDER: 'r', DEAL: ' ' },
 };
 const CHOICES = {
@@ -59,7 +59,7 @@ const CHOICES = {
   felt: ['emerald', 'midnight', 'burgundy'],
   cardBack: ['emerald', 'sapphire', 'ruby'],
   menuSpace: ['auto', 'on', 'off'],
-  language: ['auto', 'en', 'vi'],
+  language: ['en', 'vi'],
 } as const;
 export const SPEED_FACTOR = { slow: 2, relaxed: 1.5, normal: 1, quick: 0.7, fast: 0.5 };
 export const keyLabel = (key: string) => (key === ' ' ? 'Space' : key.toUpperCase());

@@ -162,7 +162,7 @@ export function Tracker({
                 <th>{t('Your cards')}</th>
                 <th>{t('Dealer')}</th>
                 <th>{t('Result')}</th>
-                <th>{t('Strategy')}</th>
+                <th>{t('Basic strategy')}</th>
                 <th>{t('Net')}</th>
               </tr>
             </thead>

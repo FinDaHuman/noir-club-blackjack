@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import {
   BarChart3,
   CircleHelp,
   Expand,
+  Languages,
   GraduationCap,
   Minimize,
   Settings2,
@@ -27,11 +29,14 @@ import {
   canSplit,
   credits,
   loadGame,
+  maxBet,
+  MIN_BET,
   reducer,
   SAVE_KEY,
   score,
   signed,
   type Action,
+  type Card,
 } from './game';
 import { Hand } from './components/Cards';
 import { Controls } from './components/Controls';
@@ -47,7 +52,7 @@ import { loadSettings, SETTINGS_KEY, SHORTCUTS, SPEED_FACTOR } from './settings'
 import { decisionFeedback, shortChoice, type Feedback } from './coaching';
 import { FeedbackDetails, Hint } from './components/Coach';
 import { isTouch, useBrowserChrome } from './browser';
-import { resolveLanguage, setLanguage, t, tx } from './i18n';
+import { setLanguage, t, tx } from './i18n';
 
 const HAPTICS: Partial<Record<Action['type'], number>> = {
   BET: 8,
@@ -110,13 +115,16 @@ export default function App() {
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const speed = SPEED_FACTOR[settings.speed];
   const reducedMotion = settings.reducedMotion || systemReducedMotion;
-  const language = resolveLanguage(settings.language);
+  const language = settings.language;
   setLanguage(language); // Every component below reads the language while rendering.
   const browserMenu = useBrowserChrome(settings.menuSpace, fullscreen);
   const [touch] = useState(isTouch);
   // Another tab is playing this session: follow it instead of overwriting it.
   const [following, setFollowing] = useState(false);
   const synced = useRef<unknown>(null);
+  const [betInvalid, setBetInvalid] = useState(false);
+  // Surrender ends a round at once; a second tap in the same place must not stake a new bet.
+  const [resting, setResting] = useState(false);
   const storageWarned = useRef(false);
   const preview = game.phase === 'betting';
   const dealerHidden = !['dealer', 'settled'].includes(game.phase);
@@ -140,6 +148,12 @@ export default function App() {
         return;
       }
       if (action.type === 'BET') audio.play('chip');
+      if (action.type === 'DEAL' && betInvalid) {
+        setNotice(
+          t('Choose a bet from {min} to {max}', { min: MIN_BET, max: credits(maxBet(game)) }),
+        );
+        return;
+      }
       if (action.type === 'DEAL' && canRefill(game)) {
         setModal('refill');
         return;
@@ -152,7 +166,7 @@ export default function App() {
       if (settings.haptics) navigator.vibrate?.(HAPTICS[action.type] ?? 0);
       dispatch(action.type === 'DEAL' ? { type: 'DEAL', decks: settings.decks } : action);
     },
-    [unlock, game, settings.liveFeedback, settings.haptics, settings.decks],
+    [unlock, game, betInvalid, settings.liveFeedback, settings.haptics, settings.decks],
   );
   useEffect(() => {
     if (!feedback || modal) return;
@@ -173,13 +187,30 @@ export default function App() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
+  useLayoutEffect(() => {
+    if (game.phase !== 'settled') return;
+    setResting(true);
+    const timer = setTimeout(() => setResting(false), 450);
+    return () => clearTimeout(timer);
+  }, [game.phase, game.stats.rounds]);
+  useEffect(() => {
+    // A mouse click should not leave focus behind, where Space would press the button again.
+    const release = (e: MouseEvent) => {
+      if (e.detail > 0 && e.target instanceof Element)
+        e.target
+          .closest<HTMLElement>('.topbar button, .control-deck button, .table button')
+          ?.blur();
+    };
+    addEventListener('click', release, true);
+    return () => removeEventListener('click', release, true);
+  }, []);
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
   useEffect(() => {
     const storage = (e: StorageEvent) => {
       if (e.key !== SAVE_KEY || !e.newValue || document.hasFocus()) return;
-      const next = loadGame();
+      const next = loadGame(true);
       synced.current = next;
       setFollowing(true);
       dispatch({ type: 'SYNC', game: next });
@@ -291,16 +322,18 @@ export default function App() {
   };
   const net = game.history[0]?.net ?? 0;
   const settled = game.phase === 'settled';
+  const spoken = (cards: Card[]) => {
+    const { total, soft } = score(cards);
+    return soft ? t('soft {total}', { total }) : String(total);
+  };
   const announcement = () => {
     const hand = game.hands[game.active];
     if (!hand || !['player', 'insurance', 'settled'].includes(game.phase)) return '';
-    const mine = game.hands
-      .map((h) => `${score(h.cards).soft ? `${t('soft')} ` : ''}${score(h.cards).total}`)
-      .join(', ');
+    const mine = game.hands.map((h) => spoken(h.cards)).join(', ');
     return settled
       ? t('You: {mine}. Dealer: {dealer}.', { mine, dealer: score(game.dealer).total })
       : t('You have {mine}. Dealer shows {dealer}.', {
-          mine: `${score(hand.cards).soft ? `${t('soft')} ` : ''}${score(hand.cards).total}`,
+          mine: spoken(hand.cards),
           dealer: t(game.dealer[0].rank),
         });
   };
@@ -363,6 +396,14 @@ export default function App() {
             onClick={() => setModal('settings')}
           >
             <Settings2 />
+          </NavButton>
+          <NavButton
+            className="language-button"
+            label={language === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
+            text={language === 'vi' ? 'English' : 'Việt'}
+            onClick={() => setSettings({ ...settings, language: language === 'vi' ? 'en' : 'vi' })}
+          >
+            <Languages />
           </NavButton>
           <NavButton
             className="fullscreen-button"
@@ -497,6 +538,9 @@ export default function App() {
         settings={settings}
         showHint={() => setModal('hint')}
         openBet={() => setModal('bet')}
+        betInvalid={betInvalid}
+        setBetInvalid={setBetInvalid}
+        resting={resting}
         browserMenu={browserMenu}
       />
       {modal === 'bet' && (
@@ -505,8 +549,9 @@ export default function App() {
           close={() => setModal(null)}
           confirm={(amount, deal) => {
             setModal(null);
+            setBetInvalid(false);
             act({ type: 'BET', amount });
-            if (deal) act({ type: 'DEAL' });
+            if (deal) dispatch({ type: 'DEAL', decks: settings.decks });
           }}
         />
       )}

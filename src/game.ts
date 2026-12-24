@@ -1,3 +1,4 @@
+import { locale } from './i18n';
 import { advise, type Move } from './strategy';
 import {
   accuracySummary,
@@ -576,7 +577,7 @@ export function hiLo(g: Game) {
   return { running, trueCount: unseen.length ? running / (unseen.length / 52) : 0 };
 }
 export const SAVE_KEY = 'noir-club.game.v1';
-export function loadGame(): Game {
+export function loadGame(keepTable = false): Game {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') as Game | null;
     const isCard = (c: Card) =>
@@ -669,7 +670,7 @@ export function loadGame(): Game {
           accuracy: isRoundAccuracy(round.accuracy, round.player.length) ? round.accuracy : null,
         })),
         // A completed round belongs in the tracker, not on a newly opened table.
-        ...(raw.phase === 'settled'
+        ...(raw.phase === 'settled' && !keepTable
           ? {
               phase: 'betting' as const,
               dealer: [],
@@ -686,5 +687,5 @@ export function loadGame(): Game {
   }
   return newGame();
 }
-export const credits = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+export const credits = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1 });
 export const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${credits(Math.abs(n))}`;

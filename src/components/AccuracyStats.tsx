@@ -114,7 +114,7 @@ export function AccuracyStats({ game }: { game: Game }) {
                         <p className="decision-cards">
                           {d.cards.join(' ')}{' '}
                           <span>
-                            · {t(d.soft ? 'Soft' : 'Hard')} {d.total}
+                            · {t(d.soft ? 'Soft {total}' : 'Hard {total}', { total: d.total })}
                           </span>
                         </p>
                         <dl className="decision-comparison">

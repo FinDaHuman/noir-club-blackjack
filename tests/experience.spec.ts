@@ -182,6 +182,7 @@ test('a second tab follows the active one instead of overwriting it', async ({ p
   await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
   const final = await saved(page);
   await expect(idle.locator('.bankroll strong')).toHaveText(final.balance.toLocaleString('en-US'));
+  await expect(idle.locator('.hand-result')).toBeVisible(); // It keeps showing the result.
   expect(await saved(page)).toEqual(final);
 });
 
@@ -198,5 +199,232 @@ test('the table opens offline after one visit', async ({ page, context, browserN
     .toBe(2);
   await context.setOffline(true);
   await page.reload();
+  await expect(page.getByRole('button', { name: 'Deal me in' })).toBeVisible();
+});
+
+const card = (rank: string, i: number): Card => ({ id: `x-${rank}-${i}`, rank, suit: 'spades' });
+async function table(page: Page, patch: Partial<Game>, settings: Partial<Settings> = {}) {
+  await page.addInitScript(
+    ([key, game, settingsKey, prefs]) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, game);
+      if (!localStorage.getItem(settingsKey)) localStorage.setItem(settingsKey, prefs);
+    },
+    [
+      KEY,
+      JSON.stringify({ ...newGame(), ...patch }),
+      SETTINGS_KEY,
+      JSON.stringify({ ...DEFAULT_SETTINGS, ...settings }),
+    ],
+  );
+  await page.goto(URL);
+  await expect(page.locator('.app')).toBeVisible();
+}
+const hand = (ranks: string[], split = false) => ({
+  cards: ranks.map(card),
+  bet: 50,
+  stood: false,
+  split,
+});
+const inPlay: Partial<Game> = {
+  phase: 'player',
+  balance: 2450,
+  dealer: [card('6', 8), card('10', 9)],
+  hands: [hand(['9', '7'])],
+};
+
+test('a second tap on Surrender never stakes a new round', async ({ browser }) => {
+  const context = await phone(browser, { userAgent: OPERA_GX });
+  const page = await context.newPage();
+  await table(page, inPlay);
+  const box = (await page.getByRole('button', { name: 'Surrender', exact: true }).boundingBox())!;
+  const point = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await page.touchscreen.tap(...point);
+  await page.waitForTimeout(150);
+  await page.touchscreen.tap(...point);
+  await page.waitForTimeout(150);
+  expect(await saved(page)).toMatchObject({ phase: 'settled', balance: 2475 });
+  await page.getByRole('button', { name: 'Deal again' }).tap(); // Available again shortly after.
+  await expect(page.locator('.app')).not.toHaveAttribute('data-phase', 'settled');
+  await context.close();
+});
+
+test('a mistyped bet is flagged and never staked', async ({ page }) => {
+  await table(page, {});
+  const bet = page.locator('#wager');
+  for (const wrong of ['5000', '7', '0', '-20', '12.5']) {
+    await bet.fill(wrong);
+    await page.getByRole('button', { name: 'Deal me in' }).click();
+    await expect(page.getByText('Choose a bet from 10 to 500')).toBeVisible();
+    await expect(bet).toHaveAttribute('aria-invalid', 'true');
+    expect(await saved(page)).toMatchObject({ phase: 'betting', bet: 50, balance: 2500 });
+  }
+  await page.getByRole('button', { name: 'Bet 50 credits' }).click();
+  await expect(bet).toHaveValue('50');
+  await bet.fill('60');
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+  await expect.poll(async () => (await saved(page)).bet).toBe(60);
+  await expect(page.locator('.app')).not.toHaveAttribute('data-phase', 'betting');
+});
+
+test('Space deals after a chip or a closed panel', async ({ page }) => {
+  for (const prepare of [
+    () => page.getByRole('button', { name: 'Bet 100 credits' }).click(),
+    async () => {
+      await page.getByRole('button', { name: 'Rules', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    },
+  ]) {
+    await page.goto(URL);
+    await page.evaluate((key) => localStorage.removeItem(key), KEY);
+    await page.reload();
+    await prepare();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.app')).not.toHaveAttribute('data-phase', 'betting');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+});
+
+test('the on-screen keyboard does not release the space for the browser menu', async ({
+  browser,
+}) => {
+  const context = await phone(browser, { userAgent: OPERA_GX });
+  const page = await context.newPage();
+  await table(page, {});
+  await page.evaluate(() => scrollTo(0, 100));
+  for (const height of [420, 708]) {
+    await page.setViewportSize({ width: 360, height });
+    await page.waitForTimeout(150);
+  }
+  await expect(page.locator('.browser-gap')).toBeVisible();
+  await context.close();
+});
+
+for (const [width, height] of [
+  [780, 304],
+  [780, 280],
+  [568, 280],
+  [844, 390],
+])
+  test(`Opera GX sideways ${width}x${height}: nothing overlaps or hides under the menu`, async ({
+    browser,
+  }) => {
+    test.setTimeout(60000);
+    const coach = { strategyHints: true, liveFeedback: true };
+    const four = { ...inPlay, hands: Array.from({ length: 4 }, () => hand(['3', '9'], true)) };
+    const states: [Partial<Game>, Partial<Settings>][] = [
+      [{}, {}],
+      [{}, coach],
+      [inPlay, {}],
+      [four, coach],
+      [{ ...inPlay, phase: 'insurance', dealer: [card('A', 8), card('5', 9)] }, coach],
+      [
+        {
+          ...inPlay,
+          phase: 'dealer',
+          dealer: [card('10', 8), card('9', 9)],
+          hands: [{ ...hand(['9', '7']), stood: true }],
+        },
+        {},
+      ],
+    ];
+    for (const [patch, settings] of states) {
+      const context = await phone(browser, { userAgent: OPERA_GX, viewport: { width, height } });
+      const page = await context.newPage();
+      await table(page, patch, { ...settings, reducedMotion: true });
+      if (patch.phase === 'dealer')
+        await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
+      const problems = await page.evaluate(() => {
+        const rects = (selector: string) =>
+          [...document.querySelectorAll(selector)]
+            .filter((el) => el.getClientRects().length)
+            .map((el) => [el.className, el.getBoundingClientRect()] as const);
+        const hit = (a: DOMRect | typeof menu, b: DOMRect | typeof menu) =>
+          a.left < b.right - 1 &&
+          a.right > b.left + 1 &&
+          a.top < b.bottom - 1 &&
+          a.bottom > b.top + 1;
+        const menu = {
+          left: innerWidth / 2 - 27,
+          right: innerWidth / 2 + 27,
+          top: innerHeight - 71,
+          bottom: innerHeight - 18,
+        };
+        const top = rects('.topbar')[0][1].bottom;
+        const deck = rects('.control-deck')[0][1].top;
+        const messages = rects('.table-message > *').map(([, r]) => r);
+        const found: string[] = [];
+        for (const [name, r] of rects('.playing-card, .hand-label, .hand-result, .bet-spot'))
+          if (r.top < top - 1 || r.bottom > deck + 1 || messages.some((m) => hit(r, m)))
+            found.push(`table: ${name}`);
+        for (const [name, r] of rects('.app button, .app input'))
+          if (hit(r, menu) || r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+            found.push(`control: ${name}`);
+        const controls = rects('.control-deck button, .control-deck input, .bankroll > div');
+        controls.forEach(([a, r], i) =>
+          controls.slice(i + 1).forEach(([b, other]) => hit(r, other) && found.push(`${a} / ${b}`)),
+        );
+        return found;
+      });
+      expect(problems, JSON.stringify(patch).slice(0, 60)).toEqual([]);
+      await context.close();
+    }
+  });
+
+test('English is the default and one button switches the language', async ({ browser }) => {
+  const context = await phone(browser, { locale: 'vi-VN' });
+  const page = await context.newPage();
+  await page.goto(URL);
+  await expect(page.getByRole('button', { name: 'Deal me in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Chuyển sang tiếng Việt' }).tap();
+  await expect(page.getByRole('button', { name: 'Chia bài' })).toBeVisible();
+  await expect(page.locator('.bankroll strong')).toHaveText('2.500');
+  // No label in the header is cut off or runs into its neighbour.
+  expect(
+    await page
+      .locator('.nav-button')
+      .evaluateAll((all) =>
+        all
+          .filter((el) => el.getClientRects().length)
+          .every(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.getBoundingClientRect().right <= innerWidth,
+          ),
+      ),
+  ).toBe(true);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await page.getByRole('button', { name: 'Switch to English' }).tap();
+  await expect(page.getByRole('button', { name: 'Deal me in' })).toBeVisible();
+  await context.close();
+});
+
+test('an update cut short leaves the saved offline version working', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Playwright drives service workers in Chromium only.');
+  const cached = () =>
+    page.evaluate(
+      async () => (await (await caches.match('./', { ignoreVary: true }))?.text()) ?? '',
+    );
+  await page.goto(URL);
+  await expect.poll(cached).toContain('/assets/index-');
+  const before = await cached();
+  // A new release whose script never arrives.
+  await context.route(/localhost:\d+\/(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/index-[\w-]+\.js/, 'index-NEWBUILD.js');
+    await route.fulfill({ response, body });
+  });
+  await context.route(/NEWBUILD/, (route) => route.abort());
+  await page.reload();
+  await page.waitForTimeout(800);
+  expect(await cached()).toBe(before);
+  await context.unrouteAll();
+  await context.setOffline(true);
+  await page.goto(URL);
   await expect(page.getByRole('button', { name: 'Deal me in' })).toBeVisible();
 });

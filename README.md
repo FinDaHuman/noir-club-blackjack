@@ -11,7 +11,7 @@ See the [mobile preview](docs/mobile-preview.jpg) and [initial-release verificat
 ## Play
 
 - Start with 2,500 credits. Pick a chip, type any whole wager from 10 to 500, or tap the betting circle for the bet pad: a number pad on phones, a slider, quick +10/+25/+50/+100, ½, 2×, Min and Max, and **Bet & deal**.
-- The interface is available in English and Vietnamese. It follows the device language; change it in Settings.
+- The interface is available in English and Vietnamese. English is the default; the language button in the header switches between them.
 - Hit, stand, double, or split an equal-value pair, including mixed ten-value cards. Blackjack pays 3:2; the dealer stands on all 17s.
 - Re-split an equal-value pair up to **four hands total**, with an equal extra wager each time. Double after split is allowed. Aces may be split only once and receive one extra card each; no re-splitting or doubling split Aces. Split 21 pays 1:1. These split limits match [Little River Casino's published split rules](https://www.lrcr.com/blackjack); Noir Club retains its own S17 rule.
 - Split hands play sequentially: finish hand 1 before hand 2 receives its next card. Split aces each receive a separately animated card with a pause before the dealer plays. This dealing order follows [New Jersey's blackjack procedure, §13:69F-2.11](https://www.nj.gov/oag/ge/docs/Regulations/CHAPTER69.pdf); table-specific split limits remain as stated above. Automatic dealing pauses while a dialog is open or the tab is hidden.
@@ -49,7 +49,7 @@ React + TypeScript + Vite. Rules and accounting live in `src/game.ts`; audio is 
 
 ## Mobile browsers and Opera GX
 
-Mobile browsers only collapse their address bar and floating menus while the page itself scrolls. On Android, and in Opera's mobile browsers, the document therefore has spare height behind a fixed table: swipe up on the table to hide the bars. Opera GX's round menu floats over the bottom centre of the page and websites cannot detect its position, so in Opera a strip below the buttons stays empty until the page grows, which shows that the bars have collapsed. **Settings → Phone & browser → Space for browser menu** forces this on or off, and full screen removes the bars entirely. See `src/browser.ts`.
+Mobile browsers only collapse their address bar and floating menus while the page itself scrolls. On Android, and in Opera's mobile browsers, the document therefore has spare height behind a fixed table: swipe up on the table to hide the bars. Opera GX's round menu floats over the bottom centre of the page and websites cannot detect its position, so in Opera a strip below the buttons (or, with the phone on its side, a hole in the button row) stays empty until the page grows, which shows that the bars have collapsed. **Settings → Phone & browser → Space for browser menu** forces this on or off, and full screen removes the bars entirely. See `src/browser.ts`.
 
 The game can be installed to the Home Screen and opens offline after the first visit. If it is open in two tabs, the inactive tab follows the active one.
 

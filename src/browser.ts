@@ -46,6 +46,8 @@ export function useBrowserChrome(menuSpace: Settings['menuSpace'], fullscreen: b
         width = innerWidth;
         shortest = innerHeight;
       }
+      // A bigger drop is the on-screen keyboard, which says nothing about the bars.
+      if (shortest - innerHeight > 150) return;
       shortest = Math.min(shortest, innerHeight);
       setCollapsed(scrollY > 0 && innerHeight - shortest > 24);
     };
@@ -68,18 +70,34 @@ export function registerOffline(artwork: string[] = []) {
       .register('./sw.js')
       .then(async () => {
         const cache = await caches.open('noir-club-v1');
-        const wanted = [
-          new URL('./', location.href).href,
+        const page = new URL('./', location.href).href;
+        const response = await fetch(page, { cache: 'no-cache' });
+        const html = await response.clone().text();
+        // Save the page only once every file it needs is saved, so an update that is cut
+        // short leaves the previous version working offline.
+        const needed = [...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)].map(
+          (match) => new URL(match[1], page).href,
+        );
+        if (!response.ok || !needed.length) return;
+        await Promise.all(
+          needed.map(
+            async (url) => (await cache.match(url, { ignoreVary: true })) ?? cache.add(url),
+          ),
+        );
+        await cache.put(page, response);
+        const extras = [
           ...artwork,
           ...performance
             .getEntriesByType('resource')
             .map((entry) => entry.name)
-            .filter((url) => url.startsWith(location.origin) && !url.endsWith('/sw.js')),
+            .filter((url) => url.startsWith(page) && /\.(css|js|webp|svg|woff2|png)$/.test(url))
+            .filter((url) => !url.endsWith('/sw.js')),
         ];
-        await Promise.all([...new Set(wanted)].map((url) => cache.add(url).catch(() => {})));
+        await Promise.all([...new Set(extras)].map((url) => cache.add(url).catch(() => {})));
         // Hashed files from earlier releases are no longer reachable.
+        const current = [...needed, ...extras];
         for (const request of await cache.keys())
-          if (/\/assets\/index-/.test(request.url) && !wanted.includes(request.url))
+          if (/\/assets\/index-/.test(request.url) && !current.includes(request.url))
             await cache.delete(request);
       })
       .catch(() => {

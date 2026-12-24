@@ -52,7 +52,6 @@ export function Settings({
             value={settings.language}
             onChange={(e) => update('language', e.target.value as Preferences['language'])}
           >
-            <option value="auto">{t('Same as device')}</option>
             <option value="en">English</option>
             <option value="vi">Tiếng Việt</option>
           </select>

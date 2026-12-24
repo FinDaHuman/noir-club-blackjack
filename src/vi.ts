@@ -2,14 +2,15 @@
 export const vi: Record<string, string> = {
   // Header and table
   'Table settings': 'Cài đặt bàn chơi',
-  'Learn basic strategy': 'Học chiến thuật cơ bản',
-  Strategy: 'Chiến thuật',
+  'Learn basic strategy': 'Nước đi: học chiến thuật cơ bản',
+  Strategy: 'Nước đi',
   Rules: 'Luật chơi',
   'Open player tracker': 'Mở thống kê',
   Stats: 'Thống kê',
   'Mute sound': 'Tắt tiếng',
   'Unmute sound': 'Bật tiếng',
-  Sound: 'Âm thanh',
+  Sound: 'Tiếng',
+  'Switch to English': 'Switch to English',
   'Open settings': 'Mở cài đặt',
   Settings: 'Cài đặt',
   'Enter fullscreen': 'Toàn màn hình',
@@ -19,10 +20,12 @@ export const vi: Record<string, string> = {
   'Your hand': 'Bài của bạn',
   Hand: 'Tay',
   soft: 'mềm',
+  'soft {total}': '{total} mềm',
+  'In debt': 'Đang nợ',
   credits: 'điểm',
   'Blackjack pays 3 to 2. Dealer stands on all 17.':
-    'Blackjack trả 3 ăn 2. Nhà cái dừng ở mọi điểm 17.',
-  'BLACKJACK PAYS 3 TO 2': 'BLACKJACK TRẢ 3 ĂN 2',
+    'Blackjack trả 3:2. Nhà cái dừng ở mọi điểm 17.',
+  'BLACKJACK PAYS 3 TO 2': 'BLACKJACK TRẢ 3:2',
   'DEALER STANDS ON ALL 17': 'NHÀ CÁI DỪNG Ở 17',
   'Your bet is {amount}. Change it': 'Đang cược {amount}. Đổi mức cược',
   'Tap to set your bet': 'Chạm để đặt cược',
@@ -55,7 +58,7 @@ export const vi: Record<string, string> = {
   // Game messages
   'A seat just for you.': 'Chỗ này dành cho bạn.',
   'Welcome back. Your seat awaits.': 'Mừng bạn trở lại.',
-  '2,500 credits added. Your stats continue.': 'Đã thêm 2,500 điểm. Thống kê được giữ nguyên.',
+  '2,500 credits added. Your stats continue.': 'Đã thêm 2.500 điểm. Thống kê được giữ nguyên.',
   'Fresh shoe. Cards shuffled.': 'Hộp bài mới, vừa xáo xong.',
   'A little anticipation…': 'Đang chia bài…',
   'Dealer shows an Ace. Insurance?': 'Nhà cái lật Át. Mua bảo hiểm không?',
@@ -170,7 +173,7 @@ export const vi: Record<string, string> = {
   'Insurance pays 2:1 when the dealer has blackjack. Surrender is only for your first two cards.':
     'Bảo hiểm trả 2:1 khi nhà cái có blackjack. Chỉ được bỏ bài ở hai lá đầu.',
   'Below 10 credits you can add 2,500 and keep your stats. If you cannot afford a split or double, you may confirm it with debt. Debt stays until your bankroll is positive again.':
-    'Khi còn dưới 10 điểm, bạn có thể thêm 2,500 và giữ thống kê. Nếu không đủ điểm để tách hoặc gấp đôi, bạn có thể xác nhận chơi nợ. Nợ được giữ đến khi số dư dương trở lại.',
+    'Khi còn dưới 10 điểm, bạn có thể thêm 2.500 và giữ thống kê. Nếu không đủ điểm để tách hoặc gấp đôi, bạn có thể xác nhận chơi nợ. Nợ được giữ đến khi số dư dương trở lại.',
   Keyboard: 'Bàn phím',
   'Deal cards': 'Chia bài',
   'Shortcuts are disabled in Settings.': 'Phím tắt đang tắt trong Cài đặt.',
@@ -341,8 +344,14 @@ export const vi: Record<string, string> = {
   'needs review': 'cần xem lại',
   'Original hand': 'Tay bài đầu',
   'Dealer shows': 'Nhà cái lật',
-  Soft: 'Mềm',
-  Hard: 'Cứng',
+  'Soft {total}': '{total} mềm',
+  'Hard {total}': '{total} cứng',
+  'Hand category': 'Loại bài',
+  '{title} strategy chart': 'Bảng chiến thuật: {title}',
+  'Scrollable strategy table': 'Bảng chiến thuật, có thể cuộn',
+  '{kind} {hand} versus {dealer}: {move}': '{kind} {hand} gặp {dealer}: {move}',
+  hard: 'Cứng',
+  pair: 'Đôi',
   'No mistakes in your retained, tracked rounds.': 'Không có lỗi nào trong các ván đã lưu.',
   'No graded decisions yet. Complete a new hand to start tracking.':
     'Chưa có lựa chọn nào được chấm. Hãy chơi xong một ván.',
@@ -351,7 +360,6 @@ export const vi: Record<string, string> = {
     'Tùy chỉnh theo ý bạn. Lựa chọn được lưu trên thiết bị này.',
   Table: 'Bàn chơi',
   Language: 'Ngôn ngữ',
-  'Same as device': 'Theo thiết bị',
   'Decks in the shoe': 'Số bộ bài',
   'A change shuffles a new shoe on your next deal. The strategy charts fit all three.':
     'Khi đổi, hộp bài mới được xáo ở ván sau. Bảng chiến thuật đúng cho cả ba lựa chọn.',
@@ -453,12 +461,12 @@ export const vi: Record<string, string> = {
     'Nước đi này cần thêm {need} điểm. Số dư hiện là {balance}. Nếu tiếp tục, số dư sẽ là {after} điểm. Phần nợ còn lại được giữ trong phiên chơi, và các nước đi sau có thể dùng nợ mà không hỏi lại đến khi số dư dương.',
   'Keep your story going': 'Chơi tiếp nhé',
   'Your bankroll is below the 10-credit minimum. Add 2,500 virtual credits and keep your history, accuracy, and stats. Your net result stays at {net} and continues from there; added credits never count as winnings.':
-    'Số dư thấp hơn mức cược tối thiểu 10 điểm. Thêm 2,500 điểm ảo và giữ nguyên lịch sử, độ chính xác, thống kê. Tổng lời lỗ vẫn là {net}; điểm được thêm không tính là tiền thắng.',
+    'Số dư thấp hơn mức cược tối thiểu 10 điểm. Thêm 2.500 điểm ảo và giữ nguyên lịch sử, độ chính xác, thống kê. Tổng lời lỗ vẫn là {net}; điểm được thêm không tính là tiền thắng.',
   'Reset stats instead': 'Xóa thống kê',
-  'Add 2,500 · keep stats': 'Thêm 2,500 · giữ thống kê',
+  'Add 2,500 · keep stats': 'Thêm 2.500 · giữ thống kê',
   'A fresh start?': 'Bắt đầu lại?',
   'This clears your saved history and stats, and restores your bankroll to 2,500 virtual credits.':
-    'Thao tác này xóa lịch sử và thống kê, đưa số dư về 2,500 điểm ảo.',
+    'Thao tác này xóa lịch sử và thống kê, đưa số dư về 2.500 điểm ảo.',
   'Keep my session': 'Giữ phiên chơi',
   'Start fresh': 'Bắt đầu lại',
 };

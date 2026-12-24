@@ -1,14 +1,12 @@
 import type { Result } from './game';
-import type { Settings } from './settings';
 import { vi } from './vi';
 
 export type Language = 'en' | 'vi';
 let language: Language = 'en';
-export const resolveLanguage = (choice: Settings['language']): Language =>
-  choice === 'auto' ? (/^vi\b/i.test(navigator.language) ? 'vi' : 'en') : choice;
 export const setLanguage = (next: Language) => {
   language = next;
 };
+export const locale = () => (language === 'vi' ? 'vi-VN' : 'en-US');
 const fill = (text: string, values: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (whole, name) => String(values[name] ?? whole));
 /** English is the key, so a missing translation still reads correctly. */
@@ -33,5 +31,8 @@ export function tx(text: string) {
 export const tSituation = (text: string) =>
   language === 'en'
     ? text
-    : text.replace(/^Hand/, t('Hand')).replace('(soft ', '(mềm ').replace(' vs ', ' gặp ');
+    : text
+        .replace(/^Hand/, t('Hand'))
+        .replace(/\(soft (\d+)\)/, '($1 mềm)')
+        .replace(' vs ', ' gặp ');
 export const tResult = (result: Result) => (language === 'en' ? result : t(result));
