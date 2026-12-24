@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { SoundPreviewResult } from '../audio';
-import { Dialog } from './Tracker';
+import { Gauge, GraduationCap, Keyboard, Layers, Palette, Smartphone, Volume2 } from 'lucide-react';
+import { t } from '../i18n';
+import { Dialog } from './Dialog';
 import {
   DEFAULT_SETTINGS,
   keyLabel,
@@ -15,11 +17,15 @@ export function Settings({
   change,
   close,
   previewSound,
+  toggleFullscreen,
+  touch,
 }: {
   settings: Preferences;
   change: (settings: Preferences) => void;
   close: () => void;
   previewSound: () => Promise<SoundPreviewResult>;
+  toggleFullscreen: () => void;
+  touch: boolean;
 }) {
   const [listening, setListening] = useState<ShortcutAction | null>(null);
   const [error, setError] = useState('');
@@ -32,12 +38,112 @@ export function Settings({
   const update = <K extends keyof Preferences>(key: K, value: Preferences[K]) =>
     change({ ...settings, [key]: value });
   return (
-    <Dialog title="Table settings" close={close}>
+    <Dialog title={t('Table settings')} close={close}>
       <p className="dialog-intro">
-        Make yourself comfortable. Your preferences are saved on this device.
+        {t('Make yourself comfortable. Your preferences are saved on this device.')}
       </p>
+      <section className="settings-section" aria-labelledby="table-heading">
+        <h3 id="table-heading">
+          <Layers size={17} /> {t('Table')}
+        </h3>
+        <label className="setting-row">
+          <span>{t('Language')}</span>
+          <select
+            value={settings.language}
+            onChange={(e) => update('language', e.target.value as Preferences['language'])}
+          >
+            <option value="auto">{t('Same as device')}</option>
+            <option value="en">English</option>
+            <option value="vi">Tiếng Việt</option>
+          </select>
+        </label>
+        <label className="setting-row">
+          <span>{t('Decks in the shoe')}</span>
+          <select
+            value={settings.decks}
+            onChange={(e) => update('decks', Number(e.target.value) as Preferences['decks'])}
+          >
+            {[4, 6, 8].map((n) => (
+              <option key={n} value={n}>
+                {t('{decks} decks', { decks: n })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="setting-note">
+          {t('A change shuffles a new shoe on your next deal. The strategy charts fit all three.')}
+        </p>
+      </section>
+      <section className="settings-section" aria-labelledby="look-heading">
+        <h3 id="look-heading">
+          <Palette size={17} /> {t('Look')}
+        </h3>
+        <fieldset className="swatches">
+          <legend>{t('Felt')}</legend>
+          {(
+            [
+              ['emerald', 'Emerald'],
+              ['midnight', 'Midnight'],
+              ['burgundy', 'Burgundy'],
+            ] as const
+          ).map(([value, name]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="felt"
+                checked={settings.felt === value}
+                onChange={() => update('felt', value)}
+              />
+              <i className={`swatch felt-${value}`} />
+              <span>{t(name)}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="swatches">
+          <legend>{t('Card back')}</legend>
+          {(
+            [
+              ['emerald', 'Emerald'],
+              ['sapphire', 'Sapphire'],
+              ['ruby', 'Ruby'],
+            ] as const
+          ).map(([value, name]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="cardBack"
+                checked={settings.cardBack === value}
+                onChange={() => update('cardBack', value)}
+              />
+              <i className={`swatch cardBack-${value}`} />
+              <span>{t(name)}</span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="setting-toggle">
+          <span>{t('Four-colour suits')}</span>
+          <input
+            type="checkbox"
+            checked={settings.fourColor}
+            onChange={(e) => update('fourColor', e.target.checked)}
+          />
+        </label>
+        <p className="setting-note">
+          {t('Blue diamonds and green clubs make the suits easier to tell apart.')}
+        </p>
+      </section>
       <section className="settings-section" aria-labelledby="audio-heading">
-        <h3 id="audio-heading">Sound & music</h3>
+        <h3 id="audio-heading">
+          <Volume2 size={17} /> {t('Sound & music')}
+        </h3>
+        {settings.muted && (
+          <label className="setting-toggle">
+            <span>{t('All sound is muted')}</span>
+            <button className="text-button" onClick={() => update('muted', false)}>
+              {t('Unmute')}
+            </button>
+          </label>
+        )}
         {(
           [
             ['music', 'musicVolume', 'Background music'],
@@ -46,7 +152,7 @@ export function Settings({
         ).map(([enabled, volume, label]) => (
           <div className="volume-setting" key={enabled}>
             <label className="setting-toggle">
-              <span>{label}</span>
+              <span>{t(label)}</span>
               <input
                 type="checkbox"
                 checked={settings[enabled]}
@@ -54,7 +160,7 @@ export function Settings({
               />
             </label>
             <label className="volume-slider">
-              <span className="sr-only">{label} volume</span>
+              <span className="sr-only">{t(`${label} volume`)}</span>
               <input
                 type="range"
                 min="0"
@@ -84,43 +190,44 @@ export function Settings({
             preview === 'playing'
           }
         >
-          Preview sound effect
+          {t('Preview sound effect')}
         </button>
         <p className="setting-note sound-preview-status" role="status">
           {!settings.effects || settings.effectsVolume === 0
-            ? 'Turn on sound effects and raise the volume to preview.'
+            ? t('Turn on sound effects and raise the volume to preview.')
             : preview === 'starting'
-              ? 'Starting audio…'
+              ? t('Starting audio…')
               : preview === 'playing'
-                ? 'Playing: card deal, chips, and a win chime.'
+                ? t('Playing: card deal, chips, and a win chime.')
                 : preview === 'complete'
-                  ? 'Preview finished. Adjust the effects volume and try again.'
+                  ? t('Preview finished. Adjust the effects volume and try again.')
                   : preview === 'unavailable'
-                    ? 'Audio could not start. Check your browser’s sound permissions, then try again.'
-                    : 'Hear a card deal, chips, and a win chime at your selected volume.'}
+                    ? t(
+                        'Audio could not start. Check your browser’s sound permissions, then try again.',
+                      )
+                    : t('Hear a card deal, chips, and a win chime at your selected volume.')}
         </p>
       </section>
       <section className="settings-section" aria-labelledby="pace-heading">
-        <h3 id="pace-heading">Table pace</h3>
+        <h3 id="pace-heading">
+          <Gauge size={17} /> {t('Table pace')}
+        </h3>
         <label className="setting-row">
-          <span>Dealing speed</span>
+          <span>{t('Dealing speed')}</span>
           <select
             value={settings.speed}
             onChange={(e) => update('speed', e.target.value as Preferences['speed'])}
           >
-            <option value="slow">Slow</option>
-            <option value="relaxed">Relaxed</option>
-            <option value="normal">Normal</option>
-            <option value="quick">Quick</option>
-            <option value="fast">Fast</option>
+            <option value="slow">{t('Slow')}</option>
+            <option value="relaxed">{t('Relaxed')}</option>
+            <option value="normal">{t('Normal')}</option>
+            <option value="quick">{t('Quick')}</option>
+            <option value="fast">{t('Fast')}</option>
           </select>
         </label>
-        <p className="setting-note">
-          Changes card movement and dealer pacing together. Split aces are always dealt one at a
-          time.
-        </p>
+        <p className="setting-note">{t('Changes card movement and dealer pacing together.')}</p>
         <label className="setting-toggle">
-          <span>Reduce motion</span>
+          <span>{t('Reduce motion')}</span>
           <input
             type="checkbox"
             checked={settings.reducedMotion}
@@ -128,13 +235,15 @@ export function Settings({
           />
         </label>
         <p className="setting-note">
-          Use instant card transitions. Your device’s reduced-motion preference is also respected.
+          {t('Instant card changes. Your device’s own preference is also respected.')}
         </p>
       </section>
       <section className="settings-section" aria-labelledby="practice-heading">
-        <h3 id="practice-heading">Practice tools</h3>
+        <h3 id="practice-heading">
+          <GraduationCap size={17} /> {t('Practice tools')}
+        </h3>
         <label className="setting-toggle">
-          <span>Live decision feedback</span>
+          <span>{t('Live decision feedback')}</span>
           <input
             type="checkbox"
             checked={settings.liveFeedback}
@@ -142,11 +251,10 @@ export function Settings({
           />
         </label>
         <p className="setting-note">
-          Show whether your last choice followed basic strategy. Tap the feedback for an
-          explanation.
+          {t('See whether your last choice followed basic strategy. Tap it for the reason.')}
         </p>
         <label className="setting-toggle">
-          <span>Strategy hints</span>
+          <span>{t('Strategy hints')}</span>
           <input
             type="checkbox"
             checked={settings.strategyHints}
@@ -154,15 +262,74 @@ export function Settings({
           />
         </label>
         <p className="setting-note">
-          Add a Hint button for your current hand, including insurance decisions. Hints never play
-          for you. Both tools are off by default. Accuracy is scored the same way with or without
-          help.
+          {t('Adds a Hint button for your current hand. Hints never play for you.')}
+        </p>
+        <label className="setting-toggle">
+          <span>{t('Explain the buttons')}</span>
+          <input
+            type="checkbox"
+            checked={settings.actionTips}
+            onChange={(e) => update('actionTips', e.target.checked)}
+          />
+        </label>
+        <p className="setting-note">
+          {t('Shows a few words under Hit, Stand, Double, Split and Surrender.')}
+        </p>
+        <label className="setting-toggle">
+          <span>{t('Card-counting trainer')}</span>
+          <input
+            type="checkbox"
+            checked={settings.countTrainer}
+            onChange={(e) => update('countTrainer', e.target.checked)}
+          />
+        </label>
+        <p className="setting-note">
+          {t('Shows the Hi-Lo running and true count beside the shoe.')}
         </p>
       </section>
+      {touch && (
+        <section className="settings-section" aria-labelledby="phone-heading">
+          <h3 id="phone-heading">
+            <Smartphone size={17} /> {t('Phone & browser')}
+          </h3>
+          <button className="secondary" onClick={toggleFullscreen}>
+            {t('Full screen on / off')}
+          </button>
+          <p className="setting-note">
+            {t('Full screen removes the address bar and floating browser menus.')}
+          </p>
+          <label className="setting-row">
+            <span>{t('Space for browser menu')}</span>
+            <select
+              value={settings.menuSpace}
+              onChange={(e) => update('menuSpace', e.target.value as Preferences['menuSpace'])}
+            >
+              <option value="auto">{t('Automatic')}</option>
+              <option value="on">{t('Always')}</option>
+              <option value="off">{t('Never')}</option>
+            </select>
+          </label>
+          <p className="setting-note">
+            {t(
+              'Keeps the buttons clear of a floating menu such as Opera GX’s. Swipe up on the table to hide it.',
+            )}
+          </p>
+          <label className="setting-toggle">
+            <span>{t('Vibration')}</span>
+            <input
+              type="checkbox"
+              checked={settings.haptics}
+              onChange={(e) => update('haptics', e.target.checked)}
+            />
+          </label>
+        </section>
+      )}
       <section className="settings-section desktop-only" aria-labelledby="keyboard-heading">
-        <h3 id="keyboard-heading">Keyboard shortcuts</h3>
+        <h3 id="keyboard-heading">
+          <Keyboard size={17} /> <span>{t('Keyboard shortcuts')}</span>
+        </h3>
         <label className="setting-toggle">
-          <span>Enable keyboard shortcuts</span>
+          <span>{t('Enable keyboard shortcuts')}</span>
           <input
             type="checkbox"
             checked={settings.hotkeys}
@@ -170,7 +337,7 @@ export function Settings({
           />
         </label>
         <label className="setting-toggle">
-          <span>Show shortcut hints</span>
+          <span>{t('Show shortcut hints')}</span>
           <input
             type="checkbox"
             checked={settings.showHints}
@@ -178,16 +345,15 @@ export function Settings({
           />
         </label>
         <p className="setting-note">
-          Select a key, then press a letter, number, or Space. Escape cancels. Shortcuts pause in
-          dialogs and while typing.
+          {t('Select a key, then press a letter, number, or Space. Escape cancels.')}
         </p>
         <div className="key-bindings">
           {SHORTCUTS.map(([action, label]) => (
             <div className="key-binding" key={action}>
-              <span>{label}</span>
+              <span>{t(label)}</span>
               <button
                 className={`key-binding-button ${listening === action ? 'listening' : ''}`}
-                aria-label={`Change ${label.toLowerCase()} shortcut`}
+                aria-label={t('Change {action} shortcut', { action: t(label).toLowerCase() })}
                 onClick={() => {
                   setListening(action);
                   setError('');
@@ -208,7 +374,7 @@ export function Settings({
                   }
                   const key = e.key.toLowerCase();
                   if (e.ctrlKey || e.metaKey || e.altKey || !validKey(key)) {
-                    setError('Choose a letter, number, or Space without modifiers.');
+                    setError(t('Choose a letter, number, or Space without modifiers.'));
                     return;
                   }
                   const conflict = SHORTCUTS.find(
@@ -216,7 +382,10 @@ export function Settings({
                   );
                   if (conflict) {
                     setError(
-                      `${keyLabel(key)} is already assigned to ${conflict[1]}. Choose another key.`,
+                      t('{key} is already assigned to {action}. Choose another key.', {
+                        key: keyLabel(key),
+                        action: t(conflict[1]),
+                      }),
                     );
                     return;
                   }
@@ -225,13 +394,13 @@ export function Settings({
                   setError('');
                 }}
               >
-                {listening === action ? 'Press a key…' : keyLabel(settings.keys[action])}
+                {listening === action ? t('Press a key…') : keyLabel(settings.keys[action])}
               </button>
             </div>
           ))}
         </div>
         <p className="key-feedback" role="status">
-          {error || (listening ? 'Waiting for your new shortcut…' : '')}
+          {error || (listening ? t('Waiting for your new shortcut…') : '')}
         </p>
         <button
           className="text-button"
@@ -241,11 +410,13 @@ export function Settings({
             setListening(null);
           }}
         >
-          Reset shortcuts
+          {t('Reset shortcuts')}
         </button>
       </section>
       <p className="setting-note settings-footer">
-        Your game pauses while this panel is open. Settings do not change your bankroll or stats.
+        {t(
+          'Your game pauses while this panel is open. Settings do not change your bankroll or stats.',
+        )}
       </p>
     </Dialog>
   );

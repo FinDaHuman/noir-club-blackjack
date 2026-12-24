@@ -7,6 +7,12 @@ export default defineConfig({
   use: { baseURL: process.env.SITE_URL || 'http://localhost:5173', trace: 'retain-on-failure' },
   projects: [
     {
+      // Firefox runs the smoke suite; it has no phone emulation for the layout tests.
+      name: 'firefox',
+      testMatch: /smoke\.spec\.ts/,
+      use: { ...devices['Desktop Firefox'], viewport: { width: 1366, height: 768 } },
+    },
+    {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1536, height: 1024 } },
     },

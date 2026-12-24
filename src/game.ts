@@ -71,6 +71,7 @@ export type Game = {
   balance: number;
   bet: number;
   continueDebt: boolean;
+  decks: number;
   shoe: Card[];
   dealer: Card[];
   hands: Hand[];
@@ -83,10 +84,11 @@ export type Game = {
 };
 export type Action =
   | { type: 'BET'; amount: number }
+  | { type: 'DEAL'; decks?: number }
+  | { type: 'SYNC'; game: Game }
   | { type: 'DOUBLE' | 'SPLIT'; allowDebt?: boolean }
   | {
       type:
-        | 'DEAL'
         | 'READY'
         | 'HIT'
         | 'STAND'
@@ -101,6 +103,13 @@ export type Action =
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 export const BANKROLL_REFILL = 2500;
 export const MAX_HANDS = 4;
+export const MIN_BET = 10;
+export const TABLE_LIMIT = 500;
+// The strategy charts cover 4–8 decks, so the table never offers fewer.
+export const DECK_OPTIONS = [4, 6, 8];
+export const shoeSize = (decks: number) => decks * 52;
+// Six decks reshuffle below 80 cards; other shoes keep the same penetration.
+export const cutCard = (decks: number) => Math.round((shoeSize(decks) * 80) / 312);
 export const SUITS: Record<Suit, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
 export const value = (card: Card) =>
   card.rank === 'A' ? 11 : ['J', 'Q', 'K'].includes(card.rank) ? 10 : Number(card.rank);
@@ -114,8 +123,8 @@ export function score(cards: Card[]) {
   return { total, soft: aces > 0 };
 }
 export const natural = (cards: Card[]) => cards.length === 2 && score(cards).total === 21;
-export function makeShoe(): Card[] {
-  const cards = Array.from({ length: 6 }, (_, deck) =>
+export function makeShoe(decks = 6): Card[] {
+  const cards = Array.from({ length: decks }, (_, deck) =>
     (Object.keys(SUITS) as Suit[]).flatMap((suit) =>
       RANKS.map((rank) => ({ id: `${deck}-${suit}-${rank}`, rank, suit })),
     ),
@@ -135,6 +144,7 @@ export function newGame(shoe = makeShoe()): Game {
     balance: BANKROLL_REFILL,
     bet: 50,
     continueDebt: false,
+    decks: 6,
     shoe,
     dealer: [],
     hands: [],
@@ -169,7 +179,7 @@ export function newGame(shoe = makeShoe()): Game {
 export const canBet = (g: Game) => g.phase === 'betting' || g.phase === 'settled';
 export const canRefill = (g: Game) => canBet(g) && g.balance < 10 && !g.continueDebt;
 export const maxBet = (g: Game) =>
-  g.continueDebt ? 500 : Math.min(500, Math.floor(g.balance / 5) * 5);
+  g.continueDebt ? TABLE_LIMIT : Math.min(TABLE_LIMIT, Math.floor(g.balance));
 export const canDeal = (g: Game) =>
   canBet(g) && g.bet >= 10 && (g.continueDebt || g.balance >= g.bet);
 export const canSurrender = (g: Game) =>
@@ -394,6 +404,7 @@ function settle(g: Game) {
   return g;
 }
 export function reducer(state: Game, action: Action): Game {
+  if (action.type === 'SYNC') return action.game;
   if (action.type === 'RESET') return canBet(state) ? newGame() : state;
   if (action.type === 'REFILL') {
     if (!canRefill(state)) return state;
@@ -414,22 +425,25 @@ export function reducer(state: Game, action: Action): Game {
     if (!canBet(state) || !Number.isFinite(action.amount)) return state;
     return {
       ...state,
-      bet: Math.max(10, Math.min(maxBet(state), Math.round(action.amount / 5) * 5)),
+      bet: Math.max(MIN_BET, Math.min(maxBet(state), Math.round(action.amount))),
     };
   }
   if (action.type === 'DEAL') {
     if (!canDeal(state)) return state;
+    const decks = action.decks ?? state.decks;
+    const fresh = decks !== state.decks || state.shoe.length < cutCard(decks);
     const g: Game = {
       ...state,
       balance: state.balance - state.bet,
-      shoe: state.shoe.length < 80 ? makeShoe() : [...state.shoe],
+      decks,
+      shoe: fresh ? makeShoe(decks) : [...state.shoe],
       hands: [],
       dealer: [],
       active: 0,
       insuranceBet: 0,
       accuracy: { version: 1, decisions: [] },
       phase: 'dealing',
-      message: 'A little anticipation…',
+      message: fresh ? 'Fresh shoe. Cards shuffled.' : 'A little anticipation…',
     };
     const first = draw(g);
     g.dealer.push(draw(g));
@@ -553,6 +567,14 @@ export function reducer(state: Game, action: Action): Game {
   }
   return state;
 }
+// Hi-Lo: everything not left in the shoe has been seen, except the dealer's face-down card.
+export function hiLo(g: Game) {
+  const tag = (c: Card) => (value(c) >= 10 ? -1 : value(c) <= 6 ? 1 : 0);
+  const holeHidden = !['betting', 'dealer', 'settled'].includes(g.phase);
+  const unseen = holeHidden && g.dealer[1] ? [...g.shoe, g.dealer[1]] : g.shoe;
+  const running = -unseen.reduce((sum, c) => sum + tag(c), 0) || 0;
+  return { running, trueCount: unseen.length ? running / (unseen.length / 52) : 0 };
+}
 export const SAVE_KEY = 'noir-club.game.v1';
 export function loadGame(): Game {
   try {
@@ -623,6 +645,7 @@ export function loadGame(): Game {
       return {
         ...raw,
         continueDebt: raw.continueDebt === true,
+        decks: DECK_OPTIONS.includes(raw.decks) ? raw.decks : 6,
         accuracy,
         insuranceBet: raw.insuranceBet ?? 0,
         stats: {

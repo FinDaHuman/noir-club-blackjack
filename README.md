@@ -10,14 +10,16 @@ See the [mobile preview](docs/mobile-preview.jpg) and [initial-release verificat
 
 ## Play
 
-- Start with 2,500 credits. Select a chip or enter a wager of 10–500, in steps of 5.
+- Start with 2,500 credits. Pick a chip, type any whole wager from 10 to 500, or tap the betting circle for the bet pad: a number pad on phones, a slider, quick +10/+25/+50/+100, ½, 2×, Min and Max, and **Bet & deal**.
+- The interface is available in English and Vietnamese. It follows the device language; change it in Settings.
 - Hit, stand, double, or split an equal-value pair, including mixed ten-value cards. Blackjack pays 3:2; the dealer stands on all 17s.
 - Re-split an equal-value pair up to **four hands total**, with an equal extra wager each time. Double after split is allowed. Aces may be split only once and receive one extra card each; no re-splitting or doubling split Aces. Split 21 pays 1:1. These split limits match [Little River Casino's published split rules](https://www.lrcr.com/blackjack); Noir Club retains its own S17 rule.
 - Split hands play sequentially: finish hand 1 before hand 2 receives its next card. Split aces each receive a separately animated card with a pause before the dealer plays. This dealing order follows [New Jersey's blackjack procedure, §13:69F-2.11](https://www.nj.gov/oag/ge/docs/Regulations/CHAPTER69.pdf); table-specific split limits remain as stated above. Automatic dealing pauses while a dialog is open or the tab is hidden.
 - Insurance is offered against an Ace before the dealer peeks: a half-bet side wager paying 2:1 on dealer blackjack. A ten-value upcard also triggers a visible peek.
 - Late surrender returns half your original wager after blackjack has been ruled out, before hitting, doubling or splitting.
 - Open **Learn** for a current-hand adviser, an interactive situation explorer, and hard-total, soft-total and pair strategy charts. Guidance uses six-deck S17/DAS/late-surrender basic strategy, with fallbacks for unavailable actions; it does not count cards or guarantee wins.
-- Six decks shuffled with Web Crypto. Reshuffle between rounds below 80 cards.
+- Six decks shuffled with Web Crypto. Reshuffle between rounds below 80 cards. The shoe on the table shows the cards left, the cut card, and the discard tray, and cards are dealt from it. Settings also offers four and eight decks at the same penetration; the strategy charts cover 4–8 decks, so one- and two-deck shoes are not offered.
+- Settings also has three felts, three card backs, four-colour suits, short explanations under the action buttons, an optional Hi-Lo counting trainer, and vibration. The Sound button in the header mutes everything.
 - Open **Settings** in the top bar for independent music and sound-effect toggles and volume sliders, a sound preview, five dealing speeds (Slow, Relaxed, Normal, Quick, Fast), and reduced motion. The preview plays a card deal, chips, and a win chime at the selected effects volume, with visible playback or unavailable-audio feedback. Preferences persist on this device; existing audio preferences migrate automatically. Changes do not reset your game or stats.
 - Desktop shortcuts default to Space to deal, H to hit, S to stand, D to double, P to split, and R to surrender. Customize each key in Settings, turn shortcuts off, or hide their hints. Duplicate bindings are rejected. Shortcuts do not run while typing, holding modifiers, repeating a key, or using a dialog. Mobile and touch devices hide shortcut hints and keyboard settings.
 - Open the player tracker for cumulative net trends, win rate, streaks, blackjacks, surrender counts, insurance results and the last 100 rounds. Insurance is included in round net and total wagered. Surrenders count as losses. Export CSV or reset your session there.
@@ -38,11 +40,18 @@ npm ci
 npm run dev
 npm test
 npm run build
-npx playwright install chromium webkit
+npx playwright install chromium webkit firefox
 npm run test:e2e
+npm run test:firefox
 ```
 
 React + TypeScript + Vite. Rules and accounting live in `src/game.ts`; audio is synthesized with the Web Audio API in `src/audio.ts`. All assets and fonts are served locally. No third-party runtime services are needed.
+
+## Mobile browsers and Opera GX
+
+Mobile browsers only collapse their address bar and floating menus while the page itself scrolls. On Android, and in Opera's mobile browsers, the document therefore has spare height behind a fixed table: swipe up on the table to hide the bars. Opera GX's round menu floats over the bottom centre of the page and websites cannot detect its position, so in Opera a strip below the buttons stays empty until the page grows, which shows that the bars have collapsed. **Settings → Phone & browser → Space for browser menu** forces this on or off, and full screen removes the bars entirely. See `src/browser.ts`.
+
+The game can be installed to the Home Screen and opens offline after the first visit. If it is open in two tabs, the inactive tab follows the active one.
 
 ## Card visibility and mobile support
 
@@ -54,8 +63,8 @@ Re-split checks cover four-hand limits, later-hand splits, extra wagers, doublin
 
 ## GitHub Pages
 
-The `Verify and deploy Noir Club` workflow runs the tests and production build before uploading `dist` and deploying to Pages. Repository Settings → Pages must use **GitHub Actions** as its source. The Vite base path is relative, so assets work under a repository URL. The workflow follows [GitHub's custom Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+The `Verify and deploy Noir Club` workflow also checks pull requests, without deploying them. Firefox runs a smoke suite in a separate job. On `main` it runs the tests and production build before uploading `dist` and deploying to Pages. Repository Settings → Pages must use **GitHub Actions** as its source. The Vite base path is relative, so assets work under a repository URL. The workflow follows [GitHub's custom Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
 ## Art and audio
 
-Felt and card-back textures were created for this project with the built-in image generator; optimized production files are in `public/assets`. The soundtrack and table effects are original procedural synthesis. The interface uses self-hosted DM Sans via Fontsource under the SIL Open Font License, with lining, tabular numerals for values. Card faces use the system Georgia serif for traditional printed ranks. Lucide icons use the ISC license. See `docs/assets.md` for the art brief and provenance.
+Felt and card-back textures were created for this project with the built-in image generator; optimized production files are in `public/assets`. The soundtrack and table effects are original procedural synthesis. The interface uses self-hosted DM Sans via Fontsource under the SIL Open Font License, with lining, tabular numerals for values. Vietnamese uses Be Vietnam Pro, and card ranks use Libre Baskerville, both self-hosted under the same license. The jacks, queens and kings are Adrian Kennard's CC0 court cards, after the traditional Goodall & Son pattern. Lucide icons use the ISC license. See `docs/assets.md` for the art brief and provenance.

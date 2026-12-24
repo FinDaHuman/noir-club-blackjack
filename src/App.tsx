@@ -1,5 +1,23 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
-import { BarChart3, BookOpen, Expand, Minimize, Settings2, CircleHelp, Spade } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import {
+  BarChart3,
+  CircleHelp,
+  Expand,
+  GraduationCap,
+  Minimize,
+  Settings2,
+  Spade,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { audio } from './audio';
 import {
   canBet,
@@ -11,17 +29,60 @@ import {
   loadGame,
   reducer,
   SAVE_KEY,
+  score,
   signed,
   type Action,
 } from './game';
 import { Hand } from './components/Cards';
 import { Controls } from './components/Controls';
-import { Dialog, Rules, Session, Tracker } from './components/Tracker';
+import { Dialog } from './components/Dialog';
+import { Rules } from './components/Rules';
+import { Session, Tracker } from './components/Tracker';
+import { Shoe } from './components/Shoe';
+import { BetPad } from './components/BetPad';
+import { ChipStack } from './components/Chips';
 import { Strategy } from './components/Strategy';
 import { Settings } from './components/Settings';
 import { loadSettings, SETTINGS_KEY, SHORTCUTS, SPEED_FACTOR } from './settings';
 import { decisionFeedback, shortChoice, type Feedback } from './coaching';
 import { FeedbackDetails, Hint } from './components/Coach';
+import { isTouch, useBrowserChrome } from './browser';
+import { resolveLanguage, setLanguage, t, tx } from './i18n';
+
+const HAPTICS: Partial<Record<Action['type'], number>> = {
+  BET: 8,
+  DEAL: 18,
+  HIT: 12,
+  STAND: 12,
+  DOUBLE: 24,
+  SPLIT: 24,
+  SURRENDER: 12,
+};
+function NavButton({
+  label,
+  text,
+  onClick,
+  className = '',
+  children,
+}: {
+  label: string;
+  text: string;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      className={`nav-button ${className}`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+      <span aria-hidden="true">{text}</span>
+    </button>
+  );
+}
 
 export default function App() {
   const [game, dispatch] = useReducer(reducer, undefined, loadGame);
@@ -36,6 +97,7 @@ export default function App() {
     | 'feedback'
     | 'debt-double'
     | 'debt-split'
+    | 'bet'
     | null
   >(null);
   const [settings, setSettings] = useState(loadSettings);
@@ -48,17 +110,25 @@ export default function App() {
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const speed = SPEED_FACTOR[settings.speed];
   const reducedMotion = settings.reducedMotion || systemReducedMotion;
+  const language = resolveLanguage(settings.language);
+  setLanguage(language); // Every component below reads the language while rendering.
+  const browserMenu = useBrowserChrome(settings.menuSpace, fullscreen);
+  const [touch] = useState(isTouch);
+  // Another tab is playing this session: follow it instead of overwriting it.
+  const [following, setFollowing] = useState(false);
+  const synced = useRef<unknown>(null);
   const storageWarned = useRef(false);
   const preview = game.phase === 'betting';
   const dealerHidden = !['dealer', 'settled'].includes(game.phase);
   const unlock = useCallback(() => {
     void audio.unlock().then((ok) => {
-      if (!ok) setNotice('Audio is unavailable in this browser. You can still play.');
+      if (!ok) setNotice(t('Audio is unavailable in this browser. You can still play.'));
     });
   }, []);
   const act = useCallback(
     (action: Action) => {
       unlock();
+      setFollowing(false);
       if (
         (action.type === 'DOUBLE' || action.type === 'SPLIT') &&
         !game.continueDebt &&
@@ -79,9 +149,10 @@ export default function App() {
         const nextFeedback = decisionFeedback(game, action);
         if (nextFeedback) setFeedback(nextFeedback);
       }
-      dispatch(action);
+      if (settings.haptics) navigator.vibrate?.(HAPTICS[action.type] ?? 0);
+      dispatch(action.type === 'DEAL' ? { type: 'DEAL', decks: settings.decks } : action);
     },
-    [unlock, game, settings.liveFeedback],
+    [unlock, game, settings.liveFeedback, settings.haptics, settings.decks],
   );
   useEffect(() => {
     if (!feedback || modal) return;
@@ -103,17 +174,37 @@ export default function App() {
     return () => media.removeEventListener('change', update);
   }, []);
   useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+  useEffect(() => {
+    const storage = (e: StorageEvent) => {
+      if (e.key !== SAVE_KEY || !e.newValue || document.hasFocus()) return;
+      const next = loadGame();
+      synced.current = next;
+      setFollowing(true);
+      dispatch({ type: 'SYNC', game: next });
+    };
+    const resume = () => setFollowing(false);
+    addEventListener('storage', storage);
+    addEventListener('focus', resume);
+    return () => {
+      removeEventListener('storage', storage);
+      removeEventListener('focus', resume);
+    };
+  }, []);
+  useEffect(() => {
+    if (synced.current === game) return; // Already saved by the tab that made this move.
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(game));
     } catch {
       if (!storageWarned.current) {
         storageWarned.current = true;
-        setNotice('Device storage is unavailable. This session will not survive a reload.');
+        setNotice(t('Device storage is unavailable. This session will not survive a reload.'));
       }
     }
   }, [game]);
   useEffect(() => {
-    if (modal || !pageVisible) return;
+    if (modal || !pageVisible || following) return;
     const delays: Record<string, number> = {
       dealing: 1200,
       peeking: 1100,
@@ -129,9 +220,11 @@ export default function App() {
       delay * speed,
     );
     return () => clearTimeout(timer);
-  }, [game.phase, game.dealer.length, game.active, modal, pageVisible, speed]);
+  }, [game.phase, game.dealer.length, game.active, modal, pageVisible, speed, following]);
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
+    if (following) return;
+    if (game.phase === 'dealing' && game.message.startsWith('Fresh')) audio.play('shuffle');
     if (game.phase === 'dealing')
       [0, 200, 400, 600].forEach((ms) =>
         timers.push(setTimeout(() => audio.play('card'), ms * speed)),
@@ -191,13 +284,29 @@ export default function App() {
     else if (document.documentElement.requestFullscreen)
       void document.documentElement
         .requestFullscreen()
-        .catch(() => setNotice('Fullscreen is unavailable. The table already fills your browser.'));
-    else
-      setNotice('The table fills your browser. Add it to your Home Screen for an immersive view.');
+        .catch(() =>
+          setNotice(t('Fullscreen is unavailable. The table already fills your browser.')),
+        );
+    else setNotice(t('Add Noir Club to your Home Screen for a full-screen table.'));
+  };
+  const net = game.history[0]?.net ?? 0;
+  const settled = game.phase === 'settled';
+  const announcement = () => {
+    const hand = game.hands[game.active];
+    if (!hand || !['player', 'insurance', 'settled'].includes(game.phase)) return '';
+    const mine = game.hands
+      .map((h) => `${score(h.cards).soft ? `${t('soft')} ` : ''}${score(h.cards).total}`)
+      .join(', ');
+    return settled
+      ? t('You: {mine}. Dealer: {dealer}.', { mine, dealer: score(game.dealer).total })
+      : t('You have {mine}. Dealer shows {dealer}.', {
+          mine: `${score(hand.cards).soft ? `${t('soft')} ` : ''}${score(hand.cards).total}`,
+          dealer: t(game.dealer[0].rank),
+        });
   };
   return (
     <div
-      className={`app ${reducedMotion ? 'reduce-motion' : ''} ${settings.hotkeys && settings.showHints ? 'show-hotkeys' : ''}`}
+      className={`app felt-${settings.felt} back-${settings.cardBack} ${settings.fourColor ? 'four-color' : ''} ${browserMenu ? 'browser-menu' : ''} ${reducedMotion ? 'reduce-motion' : ''} ${settings.hotkeys && settings.showHints ? 'show-hotkeys' : ''}`}
       data-phase={game.phase}
       style={
         {
@@ -218,54 +327,63 @@ export default function App() {
             <small>BLACKJACK</small>
           </div>
         </a>
-        <nav aria-label="Table settings">
-          <button
-            className="learn-button"
-            aria-label="Learn basic strategy"
+        <nav aria-label={t('Table settings')}>
+          <NavButton
+            label={t('Learn basic strategy')}
+            text={t('Strategy')}
             onClick={() => setModal('strategy')}
           >
-            <BookOpen size={17} />
-            <span>Learn</span>
-          </button>
-          <button className="rules-button" aria-label="Rules" onClick={() => setModal('rules')}>
-            <CircleHelp size={18} />
-            <span>Rules</span>
-          </button>
-          <span className="nav-divider" />
-          <button
-            className="icon-button"
-            aria-label="Open settings"
-            title="Settings"
-            onClick={() => setModal('settings')}
-          >
-            <Settings2 />
-          </button>
-          <button
-            className="icon-button mobile-tracker"
-            aria-label="Open player tracker"
+            <GraduationCap />
+          </NavButton>
+          <NavButton label={t('Rules')} text={t('Rules')} onClick={() => setModal('rules')}>
+            <CircleHelp />
+          </NavButton>
+          <NavButton
+            className="stats-button"
+            label={t('Open player tracker')}
+            text={t('Stats')}
             onClick={() => setModal('tracker')}
           >
             <BarChart3 />
-          </button>
-          <span className="nav-divider fullscreen-divider" />
-          <button
-            className="icon-button fullscreen-button"
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          </NavButton>
+          <NavButton
+            className="sound-button"
+            label={t(settings.muted ? 'Unmute sound' : 'Mute sound')}
+            text={t('Sound')}
+            onClick={() => {
+              setSettings({ ...settings, muted: !settings.muted });
+              unlock();
+            }}
+          >
+            {settings.muted ? <VolumeX /> : <Volume2 />}
+          </NavButton>
+          <NavButton
+            label={t('Open settings')}
+            text={t('Settings')}
+            onClick={() => setModal('settings')}
+          >
+            <Settings2 />
+          </NavButton>
+          <NavButton
+            className="fullscreen-button"
+            label={t(fullscreen ? 'Exit fullscreen' : 'Enter fullscreen')}
+            text=""
             onClick={toggleFullscreen}
           >
             {fullscreen ? <Minimize /> : <Expand />}
-          </button>
+          </NavButton>
         </nav>
       </header>
       <main
         className={`table ${game.hands.length > 1 ? 'is-split' : ''} ${game.hands.length > 2 ? 'many-hands' : ''} ${settings.liveFeedback ? 'with-feedback' : ''}`}
         style={{ '--seats': game.hands.length } as CSSProperties}
-        aria-label="Blackjack table"
+        aria-label={t('Blackjack table')}
       >
+        <Shoe game={game} counting={settings.countTrainer} />
         <div className="dealer-area">
           <Hand
             cards={game.dealer}
-            label="Dealer"
+            label={t('Dealer')}
             hidden={dealerHidden}
             dealer
             dealing={game.phase === 'dealing'}
@@ -278,7 +396,8 @@ export default function App() {
         <svg
           className="table-lettering"
           viewBox="0 0 900 175"
-          aria-label="Blackjack pays 3 to 2. Dealer stands on all 17."
+          role="img"
+          aria-label={t('Blackjack pays 3 to 2. Dealer stands on all 17.')}
         >
           <defs>
             <path id="letter-arc" d="M95 15 Q450 145 805 15" />
@@ -287,22 +406,30 @@ export default function App() {
           <path className="table-line" d="M65 96 Q450 245 835 96" />
           <text className="table-title">
             <textPath href="#letter-arc" startOffset="50%" textAnchor="middle">
-              BLACKJACK PAYS 3 TO 2
+              {t('BLACKJACK PAYS 3 TO 2')}
             </textPath>
           </text>
           <text className="table-rule">
             <textPath href="#rule-arc" startOffset="50%" textAnchor="middle">
-              DEALER STANDS ON ALL 17
+              {t('DEALER STANDS ON ALL 17')}
             </textPath>
           </text>
         </svg>
         <div className="players-area">
           {preview ? (
             <div className="empty-seat">
-              <Spade size={30} strokeWidth={1} />
-              <span>Your seat awaits</span>
-              <button className="text-button" onClick={() => setModal('strategy')}>
-                New to blackjack? Learn to play
+              <button
+                className="bet-spot"
+                disabled={!canBet(game) || canRefill(game)}
+                aria-label={t('Your bet is {amount}. Change it', { amount: game.bet })}
+                onClick={() => setModal('bet')}
+              >
+                <ChipStack amount={game.bet} max={6} />
+                <b>{credits(game.bet)}</b>
+                <span>{t('Tap to set your bet')}</span>
+              </button>
+              <button className="text-button" onClick={() => setModal('rules')}>
+                {t('New to blackjack? Learn to play')}
               </button>
             </div>
           ) : (
@@ -310,7 +437,10 @@ export default function App() {
               <Hand
                 key={i}
                 cards={hand.cards}
-                label={game.hands.length === 1 ? 'Your hand' : `Hand ${i + 1} · ${hand.bet}`}
+                label={
+                  game.hands.length === 1 ? t('Your hand') : `${t('Hand')} ${i + 1} · ${hand.bet}`
+                }
+                bet={hand.bet}
                 active={
                   game.active === i && ['player', 'splitting', 'split-dealing'].includes(game.phase)
                 }
@@ -327,33 +457,37 @@ export default function App() {
         </div>
         <Session game={game} open={() => setModal('tracker')} />
         <div
-          className={`table-message ${game.phase === 'settled' && game.history[0]?.net > 0 ? 'won' : ''}`}
+          className={`table-message ${settled && net > 0 ? 'won' : ''} ${settled && net < 0 ? 'down' : ''}`}
           role="status"
           aria-live="polite"
         >
           {settings.liveFeedback && feedback ? (
             <button
               className={`decision-feedback ${feedback.correct ? 'correct' : 'incorrect'}`}
-              aria-label="Explain my last choice"
+              aria-label={t('Explain my last choice')}
               onClick={() => setModal('feedback')}
             >
               <strong>
-                {shortChoice(feedback.chosen)} ·{' '}
-                {feedback.correct ? 'Correct' : `Better: ${shortChoice(feedback.expected)}`}
+                {t(shortChoice(feedback.chosen))} ·{' '}
+                {feedback.correct
+                  ? t('Correct')
+                  : `${t('Better')}: ${t(shortChoice(feedback.expected))}`}
               </strong>
-              <span>Basic strategy · Why?</span>
+              <span>{t('Basic strategy · Why?')}</span>
             </button>
           ) : (
-            <span>{game.message}</span>
+            <span>{tx(game.message)}</span>
           )}
           {game.phase === 'settled' ? (
-            <b>{signed(game.history[0]?.net ?? 0)} credits</b>
+            <b>
+              {signed(net)} {t('credits')}
+            </b>
           ) : preview ? (
-            <small>Choose your chips. Make yourself at home.</small>
+            <small>{t('Choose your chips. Make yourself at home.')}</small>
           ) : null}
         </div>
-        <div className="table-note">
-          SIX DECKS <span>·</span> YOUR PRIVATE TABLE
+        <div className="sr-only" aria-live="polite">
+          {announcement()}
         </div>
       </main>
       <Controls
@@ -362,8 +496,28 @@ export default function App() {
         continueSession={() => setModal('refill')}
         settings={settings}
         showHint={() => setModal('hint')}
+        openBet={() => setModal('bet')}
+        browserMenu={browserMenu}
       />
-      {modal === 'rules' && <Rules close={() => setModal(null)} settings={settings} />}
+      {modal === 'bet' && (
+        <BetPad
+          game={game}
+          close={() => setModal(null)}
+          confirm={(amount, deal) => {
+            setModal(null);
+            act({ type: 'BET', amount });
+            if (deal) act({ type: 'DEAL' });
+          }}
+        />
+      )}
+      {modal === 'rules' && (
+        <Rules
+          close={() => setModal(null)}
+          settings={settings}
+          learn={() => setModal('strategy')}
+          decks={game.decks}
+        />
+      )}
       {modal === 'settings' && (
         <Settings
           settings={settings}
@@ -375,6 +529,8 @@ export default function App() {
           }}
           close={() => setModal(null)}
           previewSound={() => audio.preview()}
+          toggleFullscreen={toggleFullscreen}
+          touch={touch}
         />
       )}
       {modal === 'strategy' && <Strategy game={game} close={() => setModal(null)} />}
@@ -389,20 +545,22 @@ export default function App() {
       )}
       {(modal === 'debt-double' || modal === 'debt-split') && (
         <Dialog
-          title={modal === 'debt-double' ? 'Double with debt?' : 'Split with debt?'}
+          title={t(modal === 'debt-double' ? 'Double with debt?' : 'Split with debt?')}
           close={() => setModal(null)}
         >
           <p className="dialog-intro">
-            This move needs {credits(game.hands[game.active].bet)} more credits. Your bankroll is{' '}
-            {credits(game.balance)}. If you continue, it will become{' '}
-            {credits(game.balance - game.hands[game.active].bet)} credits. Any debt left after this
-            round stays in your session. Further hands, splits, and doubles can use debt without
-            asking again until your bankroll is positive. You can restart through Stats whenever a
-            round is complete.
+            {t(
+              'This move needs {need} more credits. Your bankroll is {balance}. If you continue, it will become {after} credits. Any debt left after this round stays in your session, and later moves can use debt without asking again until your bankroll is positive.',
+              {
+                need: credits(game.hands[game.active].bet),
+                balance: credits(game.balance),
+                after: credits(game.balance - game.hands[game.active].bet),
+              },
+            )}
           </p>
           <div className="reset-actions">
             <button className="secondary" onClick={() => setModal(null)}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               className="primary"
@@ -411,21 +569,22 @@ export default function App() {
                 setModal(null);
               }}
             >
-              {modal === 'debt-double' ? 'Double with debt' : 'Split with debt'}
+              {t(modal === 'debt-double' ? 'Double with debt' : 'Split with debt')}
             </button>
           </div>
         </Dialog>
       )}
       {modal === 'refill' && (
-        <Dialog title="Keep your story going" close={() => setModal(null)}>
+        <Dialog title={t('Keep your story going')} close={() => setModal(null)}>
           <p className="dialog-intro">
-            Your bankroll is below the 10-credit minimum. Add 2,500 virtual credits and keep your
-            hand history, accuracy, and stats. Your net result stays at {signed(game.stats.net)} and
-            continues from there; added credits never count as winnings.
+            {t(
+              'Your bankroll is below the 10-credit minimum. Add 2,500 virtual credits and keep your history, accuracy, and stats. Your net result stays at {net} and continues from there; added credits never count as winnings.',
+              { net: signed(game.stats.net) },
+            )}
           </p>
           <div className="reset-actions">
             <button className="secondary" onClick={() => setModal('reset')}>
-              Reset stats instead
+              {t('Reset stats instead')}
             </button>
             <button
               className="primary"
@@ -436,20 +595,21 @@ export default function App() {
                 setModal(null);
               }}
             >
-              Add 2,500 · keep stats
+              {t('Add 2,500 · keep stats')}
             </button>
           </div>
         </Dialog>
       )}
       {modal === 'reset' && (
-        <Dialog title="A fresh start?" close={() => setModal(null)}>
+        <Dialog title={t('A fresh start?')} close={() => setModal(null)}>
           <p className="dialog-intro">
-            This clears your saved history and stats, and restores your bankroll to 2,500 virtual
-            credits.
+            {t(
+              'This clears your saved history and stats, and restores your bankroll to 2,500 virtual credits.',
+            )}
           </p>
           <div className="reset-actions">
             <button className="secondary" onClick={() => setModal('tracker')}>
-              Keep my session
+              {t('Keep my session')}
             </button>
             <button
               className="primary"
@@ -460,7 +620,7 @@ export default function App() {
                 setModal(null);
               }}
             >
-              Start fresh
+              {t('Start fresh')}
             </button>
           </div>
         </Dialog>

@@ -16,4 +16,12 @@ The concept specified the entire game screen: full-bleed realistic green felt, n
 
 ## Intentional native elements
 
-Playing-card faces use accurate code-native suit/pip layouts, with stylized typographic court cards, so all ranks are legible and available to assistive technology. Casino chips use code-native material styling and denomination labels. These are intentional choices rather than generated placeholder imagery. The source artwork is preserved in the local image-generation output; only optimized WebP assets are published.
+Pip cards use accurate code-native layouts with drawn suit shapes, never emoji-prone text characters, so all ranks are legible and available to assistive technology. Casino chips use code-native styling and denomination labels. The source artwork is preserved in the local image-generation output; only optimized assets are published.
+
+## Court cards — `src/courts/*.svg`
+
+The jacks, queens and kings are Adrian Kennard's vector court cards (https://www.me.uk/cards/), which follow the traditional English pattern of Goodall & Son. They were taken from the npm package `@heruka_urgyen/react-playing-cards`, whose README states that the cards are distributed under CC0; `@letele/playing-cards` independently states the same. The original site was not reachable when they were added. Changes: the index column, frame and corner suits were removed, and the four flat colours were softened to printed-ink tones. The dedication is in `public/licenses/Playing-Card-Courts-CC0.txt`.
+
+## Sapphire and ruby card backs
+
+`card-back-sapphire.webp` and `card-back-ruby.webp` are recolourings of `card-back.webp`: only the green hues were shifted; the gold filigree is unchanged.

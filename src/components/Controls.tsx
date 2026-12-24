@@ -1,88 +1,127 @@
-import { useEffect, useState } from 'react';
-import { Coins, Minus, Plus, ArrowUpRight, Lightbulb } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Coins, Lightbulb, Minus, Plus } from 'lucide-react';
 import { keyLabel, type Settings, type ShortcutAction } from '../settings';
 import {
   canBet,
   canDeal,
-  canRefill,
   canDouble,
+  canRefill,
   canSplit,
   canSurrender,
   credits,
   maxBet,
+  MIN_BET,
   type Action,
   type Game,
 } from '../game';
+import { t } from '../i18n';
+
+const MOVES = [
+  ['HIT', 'Hit', 'Take a card'],
+  ['STAND', 'Stand', 'Keep this hand'],
+  ['DOUBLE', 'Double', '2× bet, one card'],
+  ['SPLIT', 'Split', 'Make two hands'],
+  ['SURRENDER', 'Surrender', 'Half back'],
+] as const;
 export function Controls({
   game,
   act,
   continueSession,
   settings,
   showHint,
+  openBet,
+  browserMenu,
 }: {
   game: Game;
   act: (action: Action) => void;
   continueSession: () => void;
   settings: Settings;
   showHint: () => void;
+  openBet: () => void;
+  browserMenu: boolean;
 }) {
   const shortcut = (action: ShortcutAction) =>
-    settings.hotkeys
-      ? settings.keys[action] === ' '
-        ? 'Space'
-        : settings.keys[action].toUpperCase()
-      : undefined;
+    settings.hotkeys ? keyLabel(settings.keys[action]) : undefined;
   const hint = (action: ShortcutAction) => (
     <kbd aria-hidden="true">{keyLabel(settings.keys[action])}</kbd>
   );
   const betting = canBet(game);
   const playing = game.phase === 'player';
   const broke = canRefill(game);
+  const insurance = game.phase === 'insurance';
+  const max = Math.max(MIN_BET, maxBet(game));
   const [draft, setDraft] = useState(String(game.bet));
   useEffect(() => {
     setDraft(String(game.bet));
   }, [game.bet, game.phase]);
+  const pointer = useRef('');
   const commitBet = () => {
-    act({ type: 'BET', amount: Number(draft) });
-    setDraft(String(Math.max(10, Math.min(maxBet(game), Math.round(Number(draft) / 5) * 5))));
+    // An emptied field keeps the previous wager instead of silently choosing the minimum.
+    const amount = draft.trim() === '' ? game.bet : Number(draft);
+    act({ type: 'BET', amount });
+    setDraft(String(Math.max(MIN_BET, Math.min(max, Math.round(amount)))));
+  };
+  const enabled = {
+    HIT: playing,
+    STAND: playing,
+    DOUBLE: canDouble(game, true),
+    SPLIT: canSplit(game, true),
+    SURRENDER: canSurrender(game),
   };
   return (
-    <footer className="control-deck">
+    <footer className={`control-deck ${betting ? 'is-betting' : 'is-playing'}`}>
       <div className="bankroll">
-        <span className="eyeline">Bankroll</span>
+        <span className="eyeline">{t('Bankroll')}</span>
         <div>
-          <Coins size={24} strokeWidth={1.35} />
+          <Coins size={22} strokeWidth={1.4} />
           <strong>{credits(game.balance)}</strong>
         </div>
-        <small>
-          {game.insuranceBet && !betting
-            ? `INSURANCE ${credits(game.insuranceBet)}`
-            : 'VIRTUAL CREDITS'}
-        </small>
       </div>
       <div className="bet-controls">
         <label className="eyeline" htmlFor="wager">
-          {betting ? 'Bet amount' : 'On the table'}
+          {betting ? (
+            <>
+              {t('Bet')}
+              {!broke && (
+                <small>
+                  {MIN_BET}–{max}
+                </small>
+              )}
+            </>
+          ) : (
+            t('On the table')
+          )}
         </label>
         <div className="bet-input">
           <button
             className="adjust"
-            aria-label="Decrease bet"
-            disabled={!betting || broke || game.bet <= 10}
-            onClick={() => act({ type: 'BET', amount: game.bet - 5 })}
+            aria-label={t('Decrease bet')}
+            disabled={!betting || broke || game.bet <= MIN_BET}
+            onClick={() => act({ type: 'BET', amount: Math.ceil(game.bet / 5) * 5 - 5 })}
           >
             <Minus size={16} />
           </button>
           <input
             id="wager"
-            aria-label="Bet amount"
+            aria-label={t('Bet amount')}
+            title={t('Type any whole number')}
             inputMode="numeric"
             type="number"
-            min="10"
-            max={Math.max(10, maxBet(game))}
-            step="5"
-            value={betting ? draft : game.hands.reduce((s, h) => s + h.bet, 0)}
+            min={MIN_BET}
+            max={max}
+            step="1"
+            value={betting ? draft : game.hands.reduce((s, h) => s + h.bet, 0) + game.insuranceBet}
             disabled={!betting || broke}
+            // On touch, the bet pad replaces the system keyboard, which would cover the table.
+            // It opens on click: opening earlier would land the same tap on one of its keys.
+            onPointerDown={(e) => (pointer.current = e.pointerType)}
+            onMouseDown={(e) => {
+              if (pointer.current === 'touch') e.preventDefault();
+            }}
+            onClick={() => {
+              if (pointer.current === 'touch') openBet();
+            }}
+            onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commitBet}
             onKeyDown={(e) => {
@@ -91,143 +130,106 @@ export function Controls({
           />
           <button
             className="adjust"
-            aria-label="Increase bet"
-            disabled={!betting || game.bet + 5 > maxBet(game)}
-            onClick={() => act({ type: 'BET', amount: game.bet + 5 })}
+            aria-label={t('Increase bet')}
+            disabled={!betting || broke || game.bet >= max}
+            onClick={() => act({ type: 'BET', amount: Math.floor(game.bet / 5) * 5 + 5 })}
           >
             <Plus size={16} />
           </button>
         </div>
       </div>
-      <div className="chips" aria-label="Choose your bet">
-        {[10, 25, 50, 100, 500].map((n) => (
-          <button
-            key={n}
-            className={`chip chip-${n} ${game.bet === n ? 'selected' : ''}`}
-            disabled={!betting || n > maxBet(game)}
-            aria-label={`Bet ${n} credits`}
-            aria-pressed={game.bet === n}
-            onClick={() => act({ type: 'BET', amount: n })}
-          >
-            <span>{n}</span>
-          </button>
-        ))}
-      </div>
+      {betting && (
+        <div className="chips" role="group" aria-label={t('Choose your bet')}>
+          {[10, 25, 50, 100, 500].map((n) => (
+            <button
+              key={n}
+              className={`chip chip-${n} ${game.bet === n ? 'selected' : ''}`}
+              disabled={n > maxBet(game)}
+              aria-label={t('Bet {amount} credits', { amount: n })}
+              aria-pressed={game.bet === n}
+              onClick={() => act({ type: 'BET', amount: n })}
+            >
+              <span>{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div
-        className={`actions ${betting ? 'betting-actions' : game.phase === 'insurance' ? 'insurance-actions' : 'playing-actions'}`}
+        className={`actions ${betting ? 'betting-actions' : insurance ? 'insurance-actions' : 'playing-actions'} ${settings.strategyHints ? 'has-hint' : ''}`}
       >
         {betting ? (
           <button
             className="primary deal-button"
-            aria-label={
-              broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in'
-            }
+            aria-label={t(
+              broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in',
+            )}
             aria-keyshortcuts={shortcut('DEAL')}
             disabled={!broke && !canDeal(game)}
             onClick={() => (broke ? continueSession() : act({ type: 'DEAL' }))}
           >
-            {broke ? (
-              <>
-                Continue playing {hint('DEAL')} <ArrowUpRight size={19} />
-              </>
-            ) : (
-              <>
-                {game.phase === 'settled' ? 'Deal again' : 'Deal me in'}
-                {hint('DEAL')}
-                <ArrowUpRight size={19} />
-              </>
-            )}
+            {t(broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in')}
+            {hint('DEAL')}
+            <ArrowUpRight size={19} />
           </button>
-        ) : game.phase === 'insurance' ? (
+        ) : insurance ? (
           <>
             <button className="primary" onClick={() => act({ type: 'DECLINE_INSURANCE' })}>
-              No insurance
+              {t('No insurance')}
             </button>
             <button
               className="secondary"
               disabled={game.balance < game.hands[0].bet / 2}
               onClick={() => act({ type: 'INSURE' })}
             >
-              Insure · {credits(game.hands[0].bet / 2)}
+              {t('Insure')} · {credits(game.hands[0].bet / 2)}
             </button>
           </>
         ) : (
-          <>
+          MOVES.map(([type, name, tip], i) => (
             <button
-              className="primary"
-              aria-label="Hit"
-              aria-keyshortcuts={shortcut('HIT')}
-              disabled={!playing}
-              onClick={() => act({ type: 'HIT' })}
+              key={type}
+              className={i === 0 ? 'primary' : 'secondary'}
+              aria-label={t(name)}
+              aria-keyshortcuts={shortcut(type)}
+              title={t(tip)}
+              disabled={!enabled[type]}
+              onClick={() => act({ type })}
             >
-              Hit {hint('HIT')}
+              <span className="move-name">
+                {t(name)} {hint(type)}
+              </span>
+              {settings.actionTips && <small className="move-tip">{t(tip)}</small>}
             </button>
-            <button
-              className="secondary"
-              aria-label="Stand"
-              aria-keyshortcuts={shortcut('STAND')}
-              disabled={!playing}
-              onClick={() => act({ type: 'STAND' })}
-            >
-              Stand {hint('STAND')}
-            </button>
-            <button
-              className="secondary"
-              disabled={!canDouble(game, true)}
-              aria-label="Double"
-              aria-keyshortcuts={shortcut('DOUBLE')}
-              onClick={() => act({ type: 'DOUBLE' })}
-            >
-              Double {hint('DOUBLE')}
-            </button>
-            <button
-              className="secondary"
-              disabled={!canSplit(game, true)}
-              aria-label="Split"
-              aria-keyshortcuts={shortcut('SPLIT')}
-              onClick={() => act({ type: 'SPLIT' })}
-            >
-              Split {hint('SPLIT')}
-            </button>
-            <button
-              className="secondary surrender-button"
-              disabled={!canSurrender(game)}
-              aria-label="Surrender"
-              aria-keyshortcuts={shortcut('SURRENDER')}
-              onClick={() => act({ type: 'SURRENDER' })}
-            >
-              Surrender {hint('SURRENDER')}
-            </button>
-          </>
+          ))
         )}
-        <div className={`action-hint ${settings.strategyHints ? 'with-strategy-hint' : ''}`}>
-          <small>
-            {broke
-              ? 'Add credits and keep your stats'
-              : betting
-                ? 'A little luck. A little instinct.'
-                : game.phase === 'insurance'
-                  ? `Optional side bet · pays 2:1 on dealer blackjack${game.balance < game.hands[0].bet / 2 ? ' · insufficient credits' : ''}`
-                  : game.phase === 'peeking'
-                    ? 'Dealer is checking the hidden card…'
-                    : playing
-                      ? 'Make your next move'
-                      : game.phase === 'dealer'
-                        ? 'Dealer is playing…'
-                        : 'Cards in motion…'}
-          </small>
-          {settings.strategyHints && (
-            <button
-              className="strategy-hint-button"
-              aria-label="Show strategy hint"
-              disabled={!playing && game.phase !== 'insurance'}
-              onClick={showHint}
-            >
-              <Lightbulb size={13} /> Hint
-            </button>
-          )}
-        </div>
+        {(settings.strategyHints || insurance) && (
+          <div className={`action-hint ${settings.strategyHints ? 'with-strategy-hint' : ''}`}>
+            <small>
+              {insurance
+                ? `${t('Pays 2:1 if the dealer has blackjack')}${game.balance < game.hands[0].bet / 2 ? ` · ${t('insufficient credits')}` : ''}`
+                : playing
+                  ? t('Unsure? Ask for the best move')
+                  : ''}
+            </small>
+            {settings.strategyHints && (
+              <button
+                className="strategy-hint-button"
+                aria-label={t('Show strategy hint')}
+                disabled={!playing && !insurance}
+                onClick={showHint}
+              >
+                <Lightbulb size={14} /> {t('Hint')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
+      {browserMenu && (
+        <div className="browser-gap" aria-hidden="true">
+          <span>↑ {t('Swipe up')}</span>
+          <span>{t('to hide menu')} ↑</span>
+        </div>
+      )}
     </footer>
   );
 }
