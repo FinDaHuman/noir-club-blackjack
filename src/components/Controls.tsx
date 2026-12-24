@@ -33,6 +33,7 @@ export function Controls({
   betInvalid,
   setBetInvalid,
   resting,
+  balance,
   browserMenu,
 }: {
   game: Game;
@@ -44,6 +45,7 @@ export function Controls({
   betInvalid: boolean;
   setBetInvalid: (invalid: boolean) => void;
   resting: boolean;
+  balance: number;
   browserMenu: boolean;
 }) {
   const shortcut = (action: ShortcutAction) =>
@@ -86,11 +88,11 @@ export function Controls({
   };
   return (
     <footer className={`control-deck ${betting ? 'is-betting' : 'is-playing'}`}>
-      <div className={`bankroll ${game.balance < 0 ? 'in-debt' : ''}`}>
-        <span className="eyeline">{t(game.balance < 0 ? 'In debt' : 'Bankroll')}</span>
+      <div className={`bankroll ${balance < 0 ? 'in-debt' : ''}`}>
+        <span className="eyeline">{t(balance < 0 ? 'In debt' : 'Bankroll')}</span>
         <div>
           <Coins size={22} strokeWidth={1.4} />
-          <strong>{credits(game.balance)}</strong>
+          <strong>{credits(balance)}</strong>
         </div>
       </div>
       <div className="bet-controls">

@@ -66,6 +66,13 @@ const HAPTICS: Partial<Record<Action['type'], number>> = {
 };
 /** Dialogs about the current hand or bankroll, meaningless once another tab has moved on. */
 const GAME_DIALOGS = ['hint', 'feedback', 'debt-double', 'debt-split', 'refill', 'reset', 'bet'];
+function readSave() {
+  try {
+    return localStorage.getItem(SAVE_KEY);
+  } catch {
+    return null;
+  }
+}
 function NavButton({
   label,
   text,
@@ -126,6 +133,22 @@ export default function App() {
   const [following, setFollowing] = useState(false);
   // Holds a game that is already in storage. A tab that has only been opened saves nothing.
   const synced = useRef(game);
+  // The save as this tab last read or wrote it. Anything else in storage is newer.
+  const lastSave = useRef<string | null | undefined>(undefined);
+  if (lastSave.current === undefined) lastSave.current = readSave();
+  const [catchUps, setCatchUps] = useState(0);
+  /** Loads progress made in another tab. Returns whether there was any. */
+  const catchUp = useCallback(() => {
+    const save = readSave();
+    if (!save || save === lastSave.current) return false;
+    lastSave.current = save;
+    const next = loadGame(true);
+    synced.current = next;
+    setCatchUps((n) => n + 1);
+    setModal((open) => (open && GAME_DIALOGS.includes(open) ? null : open));
+    dispatch({ type: 'SYNC', game: next });
+    return true;
+  }, []);
   const [betInvalid, setBetInvalid] = useState(false);
   // When a round ends or a dialog closes, new buttons appear under the finger. They rest for a
   // moment so that a second tap in the same place cannot stake a bet or play a hand.
@@ -134,7 +157,7 @@ export default function App() {
   const rest = useCallback(() => {
     clearTimeout(restTimer.current);
     setResting(true);
-    restTimer.current = setTimeout(() => setResting(false), 450);
+    restTimer.current = setTimeout(() => setResting(false), 350);
   }, []);
   const dialogWasOpen = useRef(false);
   // When a round ends on the dealer's face-down card, the outcome waits until it has turned.
@@ -164,6 +187,7 @@ export default function App() {
     (action: Action) => {
       unlock();
       setFollowing(false);
+      if (catchUp()) return; // This tap was aimed at an outdated table.
       if (
         (action.type === 'DOUBLE' || action.type === 'SPLIT') &&
         !game.continueDebt &&
@@ -193,7 +217,7 @@ export default function App() {
       if (settings.haptics) navigator.vibrate?.(HAPTICS[action.type] ?? 0);
       dispatch(action.type === 'DEAL' ? { type: 'DEAL', decks: settings.decks } : action);
     },
-    [unlock, game, betInvalid, settings.liveFeedback, settings.haptics, settings.decks],
+    [unlock, catchUp, game, betInvalid, settings.liveFeedback, settings.haptics, settings.decks],
   );
   useEffect(() => {
     if (!feedback || modal) return;
@@ -237,25 +261,31 @@ export default function App() {
   }, [language]);
   useEffect(() => {
     const storage = (e: StorageEvent) => {
-      if (e.key !== SAVE_KEY || !e.newValue || document.hasFocus()) return;
-      const next = loadGame(true);
-      synced.current = next;
-      setFollowing(true);
-      setModal((open) => (open && GAME_DIALOGS.includes(open) ? null : open));
-      dispatch({ type: 'SYNC', game: next });
+      if (e.key === SAVE_KEY && !document.hasFocus() && catchUp()) setFollowing(true);
     };
-    const resume = () => setFollowing(false);
+    // A sleeping tab, or one restored with Back, may have missed those events.
+    const resume = () => {
+      if (document.hidden) return;
+      catchUp();
+      setFollowing(false);
+    };
     addEventListener('storage', storage);
     addEventListener('focus', resume);
+    addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', resume);
     return () => {
       removeEventListener('storage', storage);
       removeEventListener('focus', resume);
+      removeEventListener('pageshow', resume);
+      document.removeEventListener('visibilitychange', resume);
     };
-  }, []);
+  }, [catchUp]);
   useEffect(() => {
     if (synced.current === game) return;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(game));
+      const save = JSON.stringify(game);
+      localStorage.setItem(SAVE_KEY, save);
+      lastSave.current = save;
     } catch {
       if (!storageWarned.current) {
         storageWarned.current = true;
@@ -275,12 +305,21 @@ export default function App() {
     };
     const delay = delays[game.phase];
     if (!delay) return;
-    const timer = setTimeout(
-      () => dispatch({ type: game.phase === 'dealer' ? 'DEALER_TICK' : 'READY' }),
-      delay * speed,
-    );
+    const timer = setTimeout(() => {
+      if (!catchUp()) dispatch({ type: game.phase === 'dealer' ? 'DEALER_TICK' : 'READY' });
+    }, delay * speed);
     return () => clearTimeout(timer);
-  }, [game.phase, game.dealer.length, game.active, modal, pageVisible, speed, following]);
+  }, [
+    game.phase,
+    game.dealer.length,
+    game.active,
+    modal,
+    pageVisible,
+    speed,
+    following,
+    catchUps,
+    catchUp,
+  ]);
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const before = soundPhase.current;
@@ -355,6 +394,10 @@ export default function App() {
   };
   const net = game.history[0]?.net ?? 0;
   const settled = game.phase === 'settled' && !turning;
+  // The bankroll and session wait with the outcome, or they would give it away.
+  const beforeResult = useRef(game);
+  if (game.phase !== 'settled') beforeResult.current = game;
+  const shown = turning ? beforeResult.current : game;
   const spoken = (cards: Card[]) => {
     const { total, soft } = score(cards);
     return soft ? t('soft {total}', { total }) : String(total);
@@ -533,7 +576,7 @@ export default function App() {
               ))
             )}
           </div>
-          <Session game={game} open={() => setModal('tracker')} />
+          <Session game={shown} open={() => setModal('tracker')} />
           <div
             className={`table-message ${settled && net > 0 ? 'won' : ''} ${settled && net < 0 ? 'down' : ''}`}
             role="status"
@@ -578,6 +621,7 @@ export default function App() {
           betInvalid={betInvalid}
           setBetInvalid={setBetInvalid}
           resting={resting}
+          balance={shown.balance}
           browserMenu={browserMenu}
         />
         {modal === 'bet' && (
@@ -587,6 +631,7 @@ export default function App() {
             confirm={(amount, deal) => {
               setModal(null);
               setBetInvalid(false);
+              if (catchUp()) return;
               act({ type: 'BET', amount });
               if (deal) {
                 setFeedback(null);
@@ -677,6 +722,7 @@ export default function App() {
                 className="primary"
                 disabled={!canRefill(game)}
                 onClick={() => {
+                  if (catchUp()) return;
                   dispatch({ type: 'REFILL' });
                   setFeedback(null);
                   setModal(null);
@@ -702,6 +748,7 @@ export default function App() {
                 className="primary"
                 disabled={!canBet(game)}
                 onClick={() => {
+                  if (catchUp()) return;
                   dispatch({ type: 'RESET' });
                   setFeedback(null);
                   setModal(null);

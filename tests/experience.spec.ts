@@ -548,6 +548,7 @@ test('the outcome waits for the face-down card to turn', async ({ page }) => {
   );
   await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
   await expect(page.locator('.table-message')).toHaveText('Dealer reveals…');
+  await expect(page.locator('.session dd').first()).toHaveText('0');
   await expect(page.locator('.hand-result')).toHaveCount(0);
   await expect(page.locator('.hand-result')).toHaveText('LOSS');
   await expect(page.locator('.dealer-hand .card-back')).toHaveCount(0);
@@ -596,3 +597,48 @@ for (const [width, height] of [
     });
     expect(collisions).toEqual([]);
   });
+
+test('a tab that slept picks up the newer game before it can overwrite it', async ({
+  page,
+  browserName,
+}) => {
+  const played = (game: Game): Game => ({
+    ...game,
+    balance: 2550,
+    stats: { ...game.stats, rounds: 1, hands: 1, wins: 1, net: 50, wagered: 50 },
+  });
+  const other = await page.context().newPage();
+  const write = async (change: (game: Game) => Game) => {
+    const next = JSON.stringify(change(await saved(other)));
+    await other.evaluate(([key, game]) => localStorage.setItem(key, game), [KEY, next]);
+  };
+  await table(page, {});
+  await other.goto(URL);
+  // The sleeping tab never hears about the round played in the other one.
+  await page.evaluate(() =>
+    addEventListener('storage', (e) => e.stopImmediatePropagation(), { capture: true }),
+  );
+  await write(played);
+  await page.getByRole('button', { name: 'Bet 100 credits' }).click();
+  await expect(page.locator('.bankroll strong')).toHaveText('2,550');
+  expect(await saved(page)).toMatchObject({ balance: 2550, stats: { rounds: 1 } });
+  await page.getByRole('button', { name: 'Bet 100 credits' }).click();
+  await expect.poll(async () => (await saved(page)).bet).toBe(100);
+  expect((await saved(page)).balance).toBe(2550);
+
+  // Leaving by a link and coming back with Back.
+  await page.goto('about:blank');
+  await write((game) => ({ ...game, balance: 2600 }));
+  await page.goBack();
+  await expect(page.locator('.bankroll strong')).toHaveText('2,600');
+
+  if (browserName !== 'chromium') return;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
+  await write((game) => ({ ...game, balance: 2650 }));
+  await cdp.send('Page.setWebLifecycleState', { state: 'active' });
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Bet 25 credits' }).click();
+  await expect(page.locator('.bankroll strong')).toHaveText('2,650');
+  expect((await saved(page)).balance).toBe(2650);
+});
