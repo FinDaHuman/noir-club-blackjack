@@ -1189,7 +1189,7 @@ kbd {
 }
 @keyframes dialog-in {
   from {
-    transform: translateY(18px);
+    transform: scale(0.98);
     opacity: 0;
   }
 }
