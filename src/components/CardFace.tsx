@@ -130,6 +130,8 @@ export function preloadCourts() {
     return image;
   });
 }
+/** Saved for offline play as well, since the setting can be switched on without a connection. */
+export const fourColorCourts = Object.values(FOUR_COLOR_COURTS);
 export function Face({ card }: { card: Card }) {
   const { rank, suit } = card;
   const fourColor = useContext(FourColor);

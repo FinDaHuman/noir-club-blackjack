@@ -642,3 +642,121 @@ test('a tab that slept picks up the newer game before it can overwrite it', asyn
   await expect(page.locator('.bankroll strong')).toHaveText('2,650');
   expect((await saved(page)).balance).toBe(2650);
 });
+
+test('a new round cannot start before the last outcome has shown', async ({ page }) => {
+  await table(
+    page,
+    {
+      ...inPlay,
+      phase: 'peeking',
+      dealer: [card('K', 8), card('9', 9)],
+      hands: [hand(['A', 'K'])],
+    },
+    { speed: 'slow' },
+  );
+  await page.evaluate(() => {
+    const early: string[] = [];
+    (window as any).__early = early;
+    let settledAt = 0;
+    const watch = () => {
+      const phase = document.querySelector('.app')!.getAttribute('data-phase');
+      if (phase === 'settled') {
+        settledAt ||= performance.now();
+        const shown = document.querySelector('.hand-result');
+        if (!shown && document.querySelector('.control-deck.is-betting'))
+          early.push('betting controls');
+        if (!shown && document.querySelector('.bankroll strong')!.textContent !== '2,450')
+          early.push('bankroll');
+      } else if (settledAt) return void early.push(`next round: ${phase}`);
+      if (!document.querySelector('.hand-result')) requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(100);
+  }
+  await expect(page.locator('.hand-result')).toHaveText('BLACKJACK');
+  await expect(page.locator('.table-message')).toContainText('+75 credits');
+  expect(await page.evaluate(() => (window as any).__early)).toEqual([]);
+  await page.getByRole('button', { name: 'Deal again' }).click();
+  await expect(page.locator('.app')).not.toHaveAttribute('data-phase', 'settled');
+});
+
+test('changing the dealing speed does not replay the last sound', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__notes = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      (window as any).__notes++;
+      return start.apply(this, args);
+    };
+  });
+  await table(page, inPlay, { music: false, musicVolume: 0 });
+  await page.getByRole('button', { name: 'Surrender', exact: true }).click();
+  await expect(page.locator('.hand-result')).toHaveText('SURRENDER');
+  await page.waitForTimeout(300);
+  // The muted soundtrack keeps scheduling notes, so count the effect chimes alone.
+  await page.evaluate(() => {
+    (window as any).__chimes = 0;
+    const set = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value')!;
+    Object.defineProperty(AudioParam.prototype, 'value', {
+      ...set,
+      set(value: number) {
+        if (value === 294 || value === 247) (window as any).__chimes++;
+        set.set!.call(this, value);
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const speed = page.getByRole('combobox', { name: 'Dealing speed' });
+  await speed.selectOption('fast');
+  await speed.selectOption('slow');
+  await page.waitForTimeout(1300);
+  expect(await page.evaluate(() => (window as any).__chimes)).toBe(0);
+});
+
+test('four-colour court cards are available offline', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Playwright drives service workers in Chromium only.');
+  await table(page, {
+    ...inPlay,
+    dealer: [card('6', 8), card('10', 9)],
+    hands: [
+      {
+        ...hand([]),
+        cards: [
+          { id: 'jd', rank: 'J', suit: 'diamonds' },
+          { id: 'kc', rank: 'K', suit: 'clubs' },
+        ],
+      },
+    ],
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const cache = await caches.open('noir-club-v1');
+        return (await cache.keys()).filter((r) => /\/[JQK][SHDC]-.*\.svg$/.test(r.url)).length;
+      }),
+    )
+    .toBeGreaterThanOrEqual(12);
+  await page.waitForTimeout(500);
+  await page.reload(); // The worker now controls the page.
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('checkbox', { name: 'Four-colour suits' }).check();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  const loaded = await page.locator('.player-hand .card-face image').evaluateAll((images) =>
+    Promise.all(
+      images.map((image) => {
+        const probe = new Image();
+        probe.src = image.getAttribute('href')!;
+        return probe.decode().then(
+          () => true,
+          () => false,
+        );
+      }),
+    ),
+  );
+  expect(loaded).toEqual([true, true]);
+});

@@ -172,9 +172,12 @@ export default function App() {
       return;
     }
     setTurning(true);
-    const timer = setTimeout(() => setTurning(false), 520 * speed);
+    const timer = setTimeout(() => {
+      setTurning(false);
+      rest(); // Only now do the betting buttons take the place of the playing ones.
+    }, 520 * speed);
     return () => clearTimeout(timer);
-  }, [game.phase, speed, reducedMotion]);
+  }, [game.phase, speed, reducedMotion, rest]);
   const storageWarned = useRef(false);
   const preview = game.phase === 'betting';
   const dealerHidden = !['dealer', 'settled'].includes(game.phase);
@@ -188,6 +191,7 @@ export default function App() {
       unlock();
       setFollowing(false);
       if (catchUp()) return; // This tap was aimed at an outdated table.
+      if (action.type === 'DEAL' && turning) return; // The last outcome has not shown yet.
       if (
         (action.type === 'DOUBLE' || action.type === 'SPLIT') &&
         !game.continueDebt &&
@@ -217,7 +221,16 @@ export default function App() {
       if (settings.haptics) navigator.vibrate?.(HAPTICS[action.type] ?? 0);
       dispatch(action.type === 'DEAL' ? { type: 'DEAL', decks: settings.decks } : action);
     },
-    [unlock, catchUp, game, betInvalid, settings.liveFeedback, settings.haptics, settings.decks],
+    [
+      unlock,
+      catchUp,
+      turning,
+      game,
+      betInvalid,
+      settings.liveFeedback,
+      settings.haptics,
+      settings.decks,
+    ],
   );
   useEffect(() => {
     if (!feedback || modal) return;
@@ -339,7 +352,8 @@ export default function App() {
       timers.push(setTimeout(() => audio.play(sound), wait));
     }
     return () => timers.forEach(clearTimeout);
-  }, [game.phase, game.dealer.length, game.active, speed]);
+    // The speed is read when a phase starts; changing it must not replay the phase's sounds.
+  }, [game.phase, game.dealer.length, game.active]);
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if (
@@ -612,7 +626,7 @@ export default function App() {
           </div>
         </main>
         <Controls
-          game={game}
+          game={shown}
           act={act}
           continueSession={() => setModal('refill')}
           settings={settings}
@@ -620,8 +634,7 @@ export default function App() {
           openBet={() => setModal('bet')}
           betInvalid={betInvalid}
           setBetInvalid={setBetInvalid}
-          resting={resting}
-          balance={shown.balance}
+          resting={resting || turning}
           browserMenu={browserMenu}
         />
         {modal === 'bet' && (
