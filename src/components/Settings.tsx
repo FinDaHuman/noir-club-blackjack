@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SoundPreviewResult } from '../audio';
 import { Gauge, GraduationCap, Keyboard, Layers, Palette, Smartphone, Volume2 } from 'lucide-react';
 import { t } from '../i18n';
@@ -37,6 +37,11 @@ export function Settings({
     const timer = setTimeout(() => setPreview('complete'), 1700);
     return () => clearTimeout(timer);
   }, [preview]);
+  // The answer appears under a button that may sit at the very edge of the sheet.
+  const answer = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) answer.current?.scrollIntoView({ block: 'nearest' });
+  }, [notice]);
   const update = <K extends keyof Preferences>(key: K, value: Preferences[K]) =>
     change({ ...settings, [key]: value });
   return (
@@ -296,7 +301,7 @@ export function Settings({
           <button className="secondary" onClick={toggleFullscreen}>
             {t('Full screen on / off')}
           </button>
-          <p className="setting-notice" role="status">
+          <p className="setting-notice" role="status" ref={answer}>
             {notice}
           </p>
           <p className="setting-note">
