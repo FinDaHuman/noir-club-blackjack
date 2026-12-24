@@ -182,8 +182,11 @@ export function Controls({
               broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in',
             )}
             aria-keyshortcuts={shortcut('DEAL')}
-            disabled={resting || (!broke && !canDeal(game))}
-            onClick={() => (broke ? continueSession() : act({ type: 'DEAL' }))}
+            aria-disabled={resting || undefined}
+            disabled={!broke && !canDeal(game)}
+            onClick={() =>
+              resting ? undefined : broke ? continueSession() : act({ type: 'DEAL' })
+            }
           >
             {t(broke ? 'Continue playing' : game.phase === 'settled' ? 'Deal again' : 'Deal me in')}
             {hint('DEAL')}
@@ -191,13 +194,18 @@ export function Controls({
           </button>
         ) : insurance ? (
           <>
-            <button className="primary" onClick={() => act({ type: 'DECLINE_INSURANCE' })}>
+            <button
+              className="primary"
+              aria-disabled={resting || undefined}
+              onClick={() => !resting && act({ type: 'DECLINE_INSURANCE' })}
+            >
               {t('No insurance')}
             </button>
             <button
               className="secondary"
               disabled={game.balance < game.hands[0].bet / 2}
-              onClick={() => act({ type: 'INSURE' })}
+              aria-disabled={resting || undefined}
+              onClick={() => !resting && act({ type: 'INSURE' })}
             >
               {t('Insure')} · {credits(game.hands[0].bet / 2)}
             </button>
@@ -211,7 +219,8 @@ export function Controls({
               aria-keyshortcuts={shortcut(type)}
               title={t(tip)}
               disabled={!enabled[type]}
-              onClick={() => act({ type })}
+              aria-disabled={resting || undefined}
+              onClick={() => !resting && act({ type })}
             >
               <span className="move-name">
                 {t(name)} {hint(type)}

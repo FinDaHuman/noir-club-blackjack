@@ -1492,13 +1492,11 @@ kbd {
   font-family: var(--font-ui);
   font-size: 15px;
 }
-@media (hover: hover) and (pointer: fine) {
-  .bet-keys {
-    display: none;
-  }
-  .bet-dialog .dialog-actions {
-    margin-top: 18px;
-  }
+.bet-dialog:not(.with-keys) .bet-keys {
+  display: none;
+}
+.bet-dialog:not(.with-keys) .dialog-actions {
+  margin-top: 18px;
 }
 
 /* Settings */
@@ -1576,6 +1574,15 @@ select {
   color: var(--muted);
   line-height: 1.55;
   margin: 2px 0 10px;
+}
+.setting-notice {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f6dca4;
+}
+.setting-notice:empty {
+  display: none;
 }
 .settings-section > :last-child {
   margin-bottom: 0;
@@ -2597,7 +2604,8 @@ select {
     border-radius: 18px 18px 0 0;
     border-width: 1px 0 0;
     max-height: calc(100vh - 28px);
-    max-height: calc(100dvh - 28px);
+    max-height: calc(100vh - max(28px, env(safe-area-inset-top)));
+    max-height: calc(100dvh - max(28px, env(safe-area-inset-top)));
     padding: 0 16px max(20px, env(safe-area-inset-bottom));
   }
   .dialog-heading {

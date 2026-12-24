@@ -18,6 +18,7 @@ export function Settings({
   close,
   previewSound,
   toggleFullscreen,
+  notice,
   touch,
 }: {
   settings: Preferences;
@@ -25,6 +26,7 @@ export function Settings({
   close: () => void;
   previewSound: () => Promise<SoundPreviewResult>;
   toggleFullscreen: () => void;
+  notice: string;
   touch: boolean;
 }) {
   const [listening, setListening] = useState<ShortcutAction | null>(null);
@@ -294,6 +296,9 @@ export function Settings({
           <button className="secondary" onClick={toggleFullscreen}>
             {t('Full screen on / off')}
           </button>
+          <p className="setting-notice" role="status">
+            {notice}
+          </p>
           <p className="setting-note">
             {t('Full screen removes the address bar and floating browser menus.')}
           </p>

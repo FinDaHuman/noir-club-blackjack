@@ -63,6 +63,8 @@ const HAPTICS: Partial<Record<Action['type'], number>> = {
   SPLIT: 24,
   SURRENDER: 12,
 };
+/** Dialogs about the current hand or bankroll, meaningless once another tab has moved on. */
+const GAME_DIALOGS = ['hint', 'feedback', 'debt-double', 'debt-split', 'refill', 'reset', 'bet'];
 function NavButton({
   label,
   text,
@@ -121,10 +123,19 @@ export default function App() {
   const [touch] = useState(isTouch);
   // Another tab is playing this session: follow it instead of overwriting it.
   const [following, setFollowing] = useState(false);
-  const synced = useRef<unknown>(null);
+  // Holds a game that is already in storage. A tab that has only been opened saves nothing.
+  const synced = useRef(game);
   const [betInvalid, setBetInvalid] = useState(false);
-  // Surrender ends a round at once; a second tap in the same place must not stake a new bet.
+  // When a round ends or a dialog closes, new buttons appear under the finger. They rest for a
+  // moment so that a second tap in the same place cannot stake a bet or play a hand.
   const [resting, setResting] = useState(false);
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const rest = useCallback(() => {
+    clearTimeout(restTimer.current);
+    setResting(true);
+    restTimer.current = setTimeout(() => setResting(false), 450);
+  }, []);
+  const dialogWasOpen = useRef(false);
   const storageWarned = useRef(false);
   const preview = game.phase === 'betting';
   const dealerHidden = !['dealer', 'settled'].includes(game.phase);
@@ -188,11 +199,12 @@ export default function App() {
     return () => media.removeEventListener('change', update);
   }, []);
   useLayoutEffect(() => {
-    if (game.phase !== 'settled') return;
-    setResting(true);
-    const timer = setTimeout(() => setResting(false), 450);
-    return () => clearTimeout(timer);
-  }, [game.phase, game.stats.rounds]);
+    if (game.phase === 'settled') rest();
+  }, [game.phase, game.stats.rounds, rest]);
+  useLayoutEffect(() => {
+    if (dialogWasOpen.current && !modal) rest();
+    dialogWasOpen.current = Boolean(modal);
+  }, [modal, rest]);
   useEffect(() => {
     // A mouse click should not leave focus behind, where Space would press the button again.
     const release = (e: MouseEvent) => {
@@ -213,6 +225,7 @@ export default function App() {
       const next = loadGame(true);
       synced.current = next;
       setFollowing(true);
+      setModal((open) => (open && GAME_DIALOGS.includes(open) ? null : open));
       dispatch({ type: 'SYNC', game: next });
     };
     const resume = () => setFollowing(false);
@@ -224,7 +237,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    if (synced.current === game) return; // Already saved by the tab that made this move.
+    if (synced.current === game) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(game));
     } catch {
@@ -551,7 +564,11 @@ export default function App() {
             setModal(null);
             setBetInvalid(false);
             act({ type: 'BET', amount });
-            if (deal) dispatch({ type: 'DEAL', decks: settings.decks });
+            if (deal) {
+              setFeedback(null);
+              if (settings.haptics) navigator.vibrate?.(HAPTICS.DEAL ?? 0);
+              dispatch({ type: 'DEAL', decks: settings.decks });
+            }
           }}
         />
       )}
@@ -575,6 +592,7 @@ export default function App() {
           close={() => setModal(null)}
           previewSound={() => audio.preview()}
           toggleFullscreen={toggleFullscreen}
+          notice={notice}
           touch={touch}
         />
       )}
@@ -588,7 +606,7 @@ export default function App() {
       {modal === 'tracker' && (
         <Tracker game={game} close={() => setModal(null)} reset={() => setModal('reset')} />
       )}
-      {(modal === 'debt-double' || modal === 'debt-split') && (
+      {(modal === 'debt-double' || modal === 'debt-split') && game.hands[game.active] && (
         <Dialog
           title={t(modal === 'debt-double' ? 'Double with debt?' : 'Split with debt?')}
           close={() => setModal(null)}
@@ -670,7 +688,8 @@ export default function App() {
           </div>
         </Dialog>
       )}
-      {notice && (
+      {/* Settings covers the page on phones, so it shows the notice itself. */}
+      {notice && !(modal === 'settings' && touch) && (
         <div className="toast" role="status">
           {notice}
         </div>

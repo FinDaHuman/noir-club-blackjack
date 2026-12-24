@@ -165,8 +165,8 @@ test('eight decks, look and Vietnamese are available from settings', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   await page.getByRole('button', { name: 'Chia bài' }).click();
   await expect(page.getByRole('img', { name: /Hộp 8 bộ bài: còn 412\/416 lá/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Tắt tiếng' }).click();
-  await expect(page.getByRole('button', { name: 'Bật tiếng' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tắt loa' }).click();
+  await expect(page.getByRole('button', { name: 'Bật loa' })).toBeVisible();
 });
 
 test('a second tab follows the active one instead of overwriting it', async ({ page }) => {
@@ -296,6 +296,13 @@ test('the on-screen keyboard does not release the space for the browser menu', a
     await page.setViewportSize({ width: 360, height });
     await page.waitForTimeout(150);
   }
+  await expect(page.locator('.browser-gap')).toBeVisible();
+  // The same holds for a page that first loads while the keyboard is open.
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.reload();
+  await page.setViewportSize({ width: 360, height: 708 });
+  await page.evaluate(() => scrollTo(0, 100));
+  await page.waitForTimeout(150);
   await expect(page.locator('.browser-gap')).toBeVisible();
   await context.close();
 });
@@ -427,4 +434,108 @@ test('an update cut short leaves the saved offline version working', async ({
   await context.setOffline(true);
   await page.goto(URL);
   await expect(page.getByRole('button', { name: 'Deal me in' })).toBeVisible();
+});
+
+test('a second tap where a sheet closed does nothing', async ({ browser }) => {
+  const context = await phone(browser);
+  const page = await context.newPage();
+  await table(page, inPlay, { strategyHints: true });
+  const twice = async (name: string) => {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    const point = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    await page.touchscreen.tap(...point);
+    await page.waitForTimeout(120);
+    await page.touchscreen.tap(...point);
+    await page.waitForTimeout(150);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await page.getByRole('button', { name: 'Show strategy hint' }).tap();
+  await page.waitForTimeout(300);
+  await twice('Back to my hand');
+  expect(await saved(page)).toMatchObject({ phase: 'player', hands: [{ cards: { length: 2 } }] });
+  await page.getByRole('button', { name: 'Surrender', exact: true }).tap();
+  await page.locator('#wager').tap();
+  await page.waitForTimeout(300);
+  await twice('Bet 50');
+  expect(await saved(page)).toMatchObject({ phase: 'settled', balance: 2475 });
+  await context.close();
+});
+
+test('the bet pad takes typing at once, and its deal clears the last verdict', async ({ page }) => {
+  await table(page, { ...inPlay, accuracy: { version: 1, decisions: [] } }, { liveFeedback: true });
+  await page.getByRole('button', { name: 'Stand', exact: true }).click();
+  await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
+  await expect(page.locator('.decision-feedback')).toBeVisible();
+  await page.locator('#wager').dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await page.locator('#wager').dispatchEvent('click');
+  await page.keyboard.type('137');
+  await expect(page.getByRole('textbox', { name: 'Exact bet' })).toHaveValue('137');
+  await page.getByRole('button', { name: 'Bet & deal' }).click();
+  await expect(page.locator('.app')).toHaveAttribute('data-phase', 'dealing');
+  await expect(page.locator('.decision-feedback')).toHaveCount(0);
+  expect((await saved(page)).bet).toBe(137);
+});
+
+test('a tab that follows another closes dialogs about the old hand', async ({ page }) => {
+  await table(page, { ...inPlay, balance: 5 }, { strategyHints: true });
+  const errors: string[] = [];
+  for (const open of ['Double', 'Show strategy hint']) {
+    const idle = await page.context().newPage();
+    idle.on('pageerror', (e) => errors.push(e.message));
+    await idle.addInitScript(() => (document.hasFocus = () => false));
+    await idle.goto(URL);
+    const before = await saved(page);
+    await idle.getByRole('button', { name: open, exact: true }).click();
+    await expect(idle.getByRole('dialog')).toBeVisible();
+    // The other tab finished the round and refilled.
+    await page.evaluate(
+      ([key, game]) => localStorage.setItem(key, game),
+      [
+        KEY,
+        JSON.stringify({
+          ...before,
+          phase: 'betting',
+          balance: 2505,
+          hands: [],
+          dealer: [],
+          accuracy: null,
+        }),
+      ],
+    );
+    await expect(idle.getByRole('dialog')).toHaveCount(0);
+    await idle.getByRole('button', { name: 'Deal me in' }).click();
+    await expect(idle.locator('.app')).toHaveAttribute('data-phase', /insurance|player|settled/);
+    await idle.close();
+    await page.evaluate(
+      ([key, game]) => localStorage.setItem(key, game),
+      [KEY, JSON.stringify(before)],
+    );
+  }
+  expect(errors).toEqual([]);
+});
+
+test('opening a second tab leaves the first one alone', async ({ page }) => {
+  await page.addInitScript(() => (document.hasFocus = () => false));
+  await table(page, inPlay);
+  await page.getByRole('button', { name: 'Surrender', exact: true }).click();
+  await expect(page.locator('.hand-result')).toHaveText('SURRENDER');
+  const second = await page.context().newPage();
+  await second.goto(URL);
+  await expect(second.getByRole('button', { name: 'Deal me in' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.locator('.hand-result')).toHaveText('SURRENDER');
+});
+
+test('a phone without full screen gets its answer inside Settings', async ({ browser }) => {
+  const context = await phone(browser);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined });
+  });
+  await page.goto(URL);
+  await page.getByRole('button', { name: 'Open settings' }).tap();
+  await page.getByRole('button', { name: 'Full screen on / off' }).tap();
+  const answer = page.getByRole('dialog').getByText('Add Noir Club to your Home Screen');
+  await expect(answer).toBeInViewport();
+  await context.close();
 });

@@ -48,6 +48,8 @@ export function useBrowserChrome(menuSpace: Settings['menuSpace'], fullscreen: b
       }
       // A bigger drop is the on-screen keyboard, which says nothing about the bars.
       if (shortest - innerHeight > 150) return;
+      // Likewise, a page that opened with the keyboard showing had no useful height yet.
+      if (innerHeight - shortest > 150) shortest = innerHeight;
       shortest = Math.min(shortest, innerHeight);
       setCollapsed(scrollY > 0 && innerHeight - shortest > 24);
     };

@@ -31,7 +31,11 @@ export function BetPad({
     setFresh(false);
   };
   return (
-    <Dialog title={t('Set your bet')} close={close} className="bet-dialog">
+    <Dialog
+      title={t('Set your bet')}
+      close={close}
+      className={`bet-dialog ${isTouch() ? 'with-keys' : ''}`}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -47,7 +51,7 @@ export function BetPad({
             inputMode={isTouch() ? 'none' : 'numeric'}
             autoComplete="off"
             value={text}
-            autoFocus
+            data-initial-focus
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => {
               setText(
