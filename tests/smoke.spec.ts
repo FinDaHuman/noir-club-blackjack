@@ -11,7 +11,7 @@ test('a round, the bet pad and every panel work', async ({ page }) => {
   for (const [name, title] of [
     ['Learn basic strategy', 'The strategy room'],
     ['Rules', 'The house rules'],
-    ['Open player tracker', 'Your time at the table'],
+    ['Stats: open player tracker', 'Your time at the table'],
     ['Open settings', 'Table settings'],
   ]) {
     await page.getByRole('button', { name, exact: true }).click();

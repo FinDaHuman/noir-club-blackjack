@@ -536,8 +536,8 @@ test('accuracy and mistake review stay in the tracker and include only completed
   await expect(page.locator('.accuracy-decision-rate')).toHaveText('50%');
   await page.locator('.accuracy-review summary').click();
   await expect(page.locator('.decision-review-list li')).toHaveCount(1);
-  await expect(page.locator('.decision-cards')).toContainText('10♠ 2♠');
-  await expect(page.locator('.decision-cards')).not.toContainText('10♠ 2♠ 2♠');
+  await expect(page.locator('.decision-cards')).toContainText('10♠\uFE0E 2♠\uFE0E');
+  await expect(page.locator('.decision-cards')).not.toContainText('10♠\uFE0E 2♠\uFE0E 2♠\uFE0E');
   await expect(page.locator('.decision-comparison dd')).toHaveText(['Hit', 'Stand']);
   expect(
     await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
@@ -1176,7 +1176,7 @@ for (const [width, height] of [
     await assertViewport(page);
     await page.getByRole('button', { name: 'Show strategy hint' }).click();
     await expect(page.locator('.coach-answer h3')).toHaveText('Stand');
-    await expect(page.getByRole('dialog')).toContainText('10♠ 2♠ (12) vs 6♠');
+    await expect(page.getByRole('dialog')).toContainText('10♠\uFE0E 2♠\uFE0E (12) vs 6♠\uFE0E');
     expect(await saved(page)).toEqual(initial);
     await page.getByRole('button', { name: 'Back to my hand' }).click();
     await monitorCards(page, 1600);
@@ -1185,7 +1185,7 @@ for (const [width, height] of [
     await assertMotion(page);
     await assertViewport(page);
     await page.getByRole('button', { name: 'Explain my last choice' }).click();
-    await expect(page.getByRole('dialog')).toContainText('(12) vs 6♠ · before your choice');
+    await expect(page.getByRole('dialog')).toContainText('(12) vs 6♠\uFE0E · before your choice');
     await expect(page.getByRole('dialog')).not.toContainText('(14) vs');
     await expect(page.locator('.coach-answer')).toContainText('Recommended: Stand');
     await page.getByRole('button', { name: 'Back to the table' }).click();

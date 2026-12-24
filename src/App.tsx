@@ -50,6 +50,7 @@ import { Strategy } from './components/Strategy';
 import { Settings } from './components/Settings';
 import { loadSettings, SETTINGS_KEY, SHORTCUTS, SPEED_FACTOR } from './settings';
 import { decisionFeedback, shortChoice, type Feedback } from './coaching';
+import { FourColor } from './components/CardFace';
 import { FeedbackDetails, Hint } from './components/Coach';
 import { isTouch, useBrowserChrome } from './browser';
 import { setLanguage, t, tx } from './i18n';
@@ -136,6 +137,21 @@ export default function App() {
     restTimer.current = setTimeout(() => setResting(false), 450);
   }, []);
   const dialogWasOpen = useRef(false);
+  // When a round ends on the dealer's face-down card, the outcome waits until it has turned.
+  const [turning, setTurning] = useState(false);
+  const lastPhase = useRef(game.phase);
+  const soundPhase = useRef(game.phase);
+  useLayoutEffect(() => {
+    const before = lastPhase.current;
+    lastPhase.current = game.phase;
+    if (game.phase !== 'settled' || before === 'dealer' || before === 'settled' || reducedMotion) {
+      setTurning(false);
+      return;
+    }
+    setTurning(true);
+    const timer = setTimeout(() => setTurning(false), 520 * speed);
+    return () => clearTimeout(timer);
+  }, [game.phase, speed, reducedMotion]);
   const storageWarned = useRef(false);
   const preview = game.phase === 'betting';
   const dealerHidden = !['dealer', 'settled'].includes(game.phase);
@@ -267,6 +283,8 @@ export default function App() {
   }, [game.phase, game.dealer.length, game.active, modal, pageVisible, speed, following]);
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const before = soundPhase.current;
+    soundPhase.current = game.phase;
     if (following) return;
     if (game.phase === 'dealing' && game.message.startsWith('Fresh')) audio.play('shuffle');
     if (game.phase === 'dealing')
@@ -277,7 +295,9 @@ export default function App() {
       audio.play('card');
     else if (game.phase === 'settled') {
       const net = game.history[0]?.net ?? 0;
-      audio.play(net > 0 ? 'win' : net < 0 ? 'loss' : 'push');
+      const sound = net > 0 ? 'win' : net < 0 ? 'loss' : 'push';
+      const wait = before === 'dealer' || reducedMotion ? 0 : 520 * speed;
+      timers.push(setTimeout(() => audio.play(sound), wait));
     }
     return () => timers.forEach(clearTimeout);
   }, [game.phase, game.dealer.length, game.active, speed]);
@@ -334,7 +354,7 @@ export default function App() {
     else setNotice(t('Add Noir Club to your Home Screen for a full-screen table.'));
   };
   const net = game.history[0]?.net ?? 0;
-  const settled = game.phase === 'settled';
+  const settled = game.phase === 'settled' && !turning;
   const spoken = (cards: Card[]) => {
     const { total, soft } = score(cards);
     return soft ? t('soft {total}', { total }) : String(total);
@@ -351,349 +371,354 @@ export default function App() {
         });
   };
   return (
-    <div
-      className={`app felt-${settings.felt} back-${settings.cardBack} ${settings.fourColor ? 'four-color' : ''} ${browserMenu ? 'browser-menu' : ''} ${reducedMotion ? 'reduce-motion' : ''} ${settings.hotkeys && settings.showHints ? 'show-hotkeys' : ''}`}
-      data-phase={game.phase}
-      style={
-        {
-          '--deal-duration': `${480 * speed}ms`,
-          '--split-deal-duration': `${720 * speed}ms`,
-          '--reveal-duration': `${520 * speed}ms`,
-          '--peek-duration': `${1050 * speed}ms`,
-          '--move-duration': `${350 * speed}ms`,
-        } as CSSProperties
-      }
-    >
-      <div className="felt" aria-hidden="true" />
-      <header className="topbar">
-        <a className="brand" href="./" aria-label="Noir Club Blackjack home">
-          <Spade className="brand-spade" fill="currentColor" strokeWidth={0.6} />
-          <div>
-            <span>NOIR CLUB</span>
-            <small>BLACKJACK</small>
+    <FourColor.Provider value={settings.fourColor}>
+      <div
+        className={`app felt-${settings.felt} back-${settings.cardBack} ${settings.fourColor ? 'four-color' : ''} ${browserMenu ? 'browser-menu' : ''} ${reducedMotion ? 'reduce-motion' : ''} ${settings.hotkeys && settings.showHints ? 'show-hotkeys' : ''}`}
+        data-phase={game.phase}
+        style={
+          {
+            '--deal-duration': `${480 * speed}ms`,
+            '--split-deal-duration': `${720 * speed}ms`,
+            '--reveal-duration': `${520 * speed}ms`,
+            '--peek-duration': `${1050 * speed}ms`,
+            '--move-duration': `${350 * speed}ms`,
+          } as CSSProperties
+        }
+      >
+        <div className="felt" aria-hidden="true" />
+        <header className="topbar">
+          <a className="brand" href="./" aria-label="Noir Club Blackjack home">
+            <Spade className="brand-spade" fill="currentColor" strokeWidth={0.6} />
+            <div>
+              <span>NOIR CLUB</span>
+              <small>BLACKJACK</small>
+            </div>
+          </a>
+          <nav aria-label={t('Table settings')}>
+            <NavButton
+              label={t('Learn basic strategy')}
+              text={t('Strategy')}
+              onClick={() => setModal('strategy')}
+            >
+              <GraduationCap />
+            </NavButton>
+            <NavButton label={t('Rules')} text={t('Rules')} onClick={() => setModal('rules')}>
+              <CircleHelp />
+            </NavButton>
+            <NavButton
+              className="stats-button"
+              label={t('Stats: open player tracker')}
+              text={t('Stats')}
+              onClick={() => setModal('tracker')}
+            >
+              <BarChart3 />
+            </NavButton>
+            <NavButton
+              className="sound-button"
+              label={t(settings.muted ? 'Unmute sound' : 'Mute sound')}
+              text={t('Sound')}
+              onClick={() => {
+                setSettings({ ...settings, muted: !settings.muted });
+                unlock();
+              }}
+            >
+              {settings.muted ? <VolumeX /> : <Volume2 />}
+            </NavButton>
+            <NavButton
+              label={t('Open settings')}
+              text={t('Settings')}
+              onClick={() => setModal('settings')}
+            >
+              <Settings2 />
+            </NavButton>
+            <NavButton
+              className="language-button"
+              label={language === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
+              text={language === 'vi' ? 'English' : 'Việt'}
+              onClick={() =>
+                setSettings({ ...settings, language: language === 'vi' ? 'en' : 'vi' })
+              }
+            >
+              <Languages />
+            </NavButton>
+            <NavButton
+              className="fullscreen-button"
+              label={t(fullscreen ? 'Exit fullscreen' : 'Enter fullscreen')}
+              text=""
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? <Minimize /> : <Expand />}
+            </NavButton>
+          </nav>
+        </header>
+        <main
+          className={`table ${game.hands.length > 1 ? 'is-split' : ''} ${game.hands.length > 2 ? 'many-hands' : ''} ${settings.liveFeedback ? 'with-feedback' : ''}`}
+          style={{ '--seats': game.hands.length } as CSSProperties}
+          aria-label={t('Blackjack table')}
+        >
+          <Shoe game={game} counting={settings.countTrainer} />
+          <div className="dealer-area">
+            <Hand
+              cards={game.dealer}
+              label={t('Dealer')}
+              hidden={dealerHidden}
+              dealer
+              dealing={game.phase === 'dealing'}
+              preview={preview}
+              peeking={game.phase === 'peeking'}
+              speed={speed}
+              reducedMotion={reducedMotion}
+            />
           </div>
-        </a>
-        <nav aria-label={t('Table settings')}>
-          <NavButton
-            label={t('Learn basic strategy')}
-            text={t('Strategy')}
-            onClick={() => setModal('strategy')}
+          <svg
+            className="table-lettering"
+            viewBox="0 0 900 175"
+            role="img"
+            aria-label={t('Blackjack pays 3 to 2. Dealer stands on all 17.')}
           >
-            <GraduationCap />
-          </NavButton>
-          <NavButton label={t('Rules')} text={t('Rules')} onClick={() => setModal('rules')}>
-            <CircleHelp />
-          </NavButton>
-          <NavButton
-            className="stats-button"
-            label={t('Open player tracker')}
-            text={t('Stats')}
-            onClick={() => setModal('tracker')}
+            <defs>
+              <path id="letter-arc" d="M95 15 Q450 145 805 15" />
+              <path id="rule-arc" d="M145 72 Q450 178 755 72" />
+            </defs>
+            <path className="table-line" d="M65 96 Q450 245 835 96" />
+            <text className="table-title">
+              <textPath href="#letter-arc" startOffset="50%" textAnchor="middle">
+                {t('BLACKJACK PAYS 3 TO 2')}
+              </textPath>
+            </text>
+            <text className="table-rule">
+              <textPath href="#rule-arc" startOffset="50%" textAnchor="middle">
+                {t('DEALER STANDS ON ALL 17')}
+              </textPath>
+            </text>
+          </svg>
+          <div className="players-area">
+            {preview ? (
+              <div className="empty-seat">
+                <button
+                  className="bet-spot"
+                  disabled={!canBet(game) || canRefill(game)}
+                  aria-label={t('Your bet is {amount}. Change it', { amount: game.bet })}
+                  onClick={() => setModal('bet')}
+                >
+                  <ChipStack amount={game.bet} max={6} />
+                  <b>{credits(game.bet)}</b>
+                  <span>{t('Tap to set your bet')}</span>
+                </button>
+                <button className="text-button" onClick={() => setModal('rules')}>
+                  {t('New to blackjack? Learn to play')}
+                </button>
+              </div>
+            ) : (
+              game.hands.map((hand, i) => (
+                <Hand
+                  key={i}
+                  cards={hand.cards}
+                  label={
+                    game.hands.length === 1 ? t('Your hand') : `${t('Hand')} ${i + 1} · ${hand.bet}`
+                  }
+                  bet={hand.bet}
+                  active={
+                    game.active === i &&
+                    ['player', 'splitting', 'split-dealing'].includes(game.phase)
+                  }
+                  waiting={hand.cards.length === 1}
+                  oneCardOnly={hand.split && hand.cards[0].rank === 'A'}
+                  split={hand.split}
+                  result={turning ? undefined : hand.result}
+                  dealing={game.phase === 'dealing'}
+                  speed={speed}
+                  reducedMotion={reducedMotion}
+                />
+              ))
+            )}
+          </div>
+          <Session game={game} open={() => setModal('tracker')} />
+          <div
+            className={`table-message ${settled && net > 0 ? 'won' : ''} ${settled && net < 0 ? 'down' : ''}`}
+            role="status"
+            aria-live="polite"
           >
-            <BarChart3 />
-          </NavButton>
-          <NavButton
-            className="sound-button"
-            label={t(settings.muted ? 'Unmute sound' : 'Mute sound')}
-            text={t('Sound')}
-            onClick={() => {
-              setSettings({ ...settings, muted: !settings.muted });
+            {settings.liveFeedback && feedback ? (
+              <button
+                className={`decision-feedback ${feedback.correct ? 'correct' : 'incorrect'}`}
+                aria-label={t('Explain my last choice')}
+                onClick={() => setModal('feedback')}
+              >
+                <strong>
+                  {t(shortChoice(feedback.chosen))} ·{' '}
+                  {feedback.correct
+                    ? t('Correct')
+                    : `${t('Better')}: ${t(shortChoice(feedback.expected))}`}
+                </strong>
+                <span>{t('Basic strategy · Why?')}</span>
+              </button>
+            ) : (
+              <span>{turning ? t('Dealer reveals…') : tx(game.message)}</span>
+            )}
+            {settled ? (
+              <b>
+                {signed(net)} {t('credits')}
+              </b>
+            ) : preview ? (
+              <small>{t('Choose your chips. Make yourself at home.')}</small>
+            ) : null}
+          </div>
+          <div className="sr-only" aria-live="polite">
+            {announcement()}
+          </div>
+        </main>
+        <Controls
+          game={game}
+          act={act}
+          continueSession={() => setModal('refill')}
+          settings={settings}
+          showHint={() => setModal('hint')}
+          openBet={() => setModal('bet')}
+          betInvalid={betInvalid}
+          setBetInvalid={setBetInvalid}
+          resting={resting}
+          browserMenu={browserMenu}
+        />
+        {modal === 'bet' && (
+          <BetPad
+            game={game}
+            close={() => setModal(null)}
+            confirm={(amount, deal) => {
+              setModal(null);
+              setBetInvalid(false);
+              act({ type: 'BET', amount });
+              if (deal) {
+                setFeedback(null);
+                if (settings.haptics) navigator.vibrate?.(HAPTICS.DEAL ?? 0);
+                dispatch({ type: 'DEAL', decks: settings.decks });
+              }
+            }}
+          />
+        )}
+        {modal === 'rules' && (
+          <Rules
+            close={() => setModal(null)}
+            settings={settings}
+            learn={() => setModal('strategy')}
+            decks={game.decks}
+          />
+        )}
+        {modal === 'settings' && (
+          <Settings
+            settings={settings}
+            change={(next) => {
+              if (!next.liveFeedback) setFeedback(null);
+              audio.configure(next);
+              setSettings(next);
               unlock();
             }}
-          >
-            {settings.muted ? <VolumeX /> : <Volume2 />}
-          </NavButton>
-          <NavButton
-            label={t('Open settings')}
-            text={t('Settings')}
-            onClick={() => setModal('settings')}
-          >
-            <Settings2 />
-          </NavButton>
-          <NavButton
-            className="language-button"
-            label={language === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
-            text={language === 'vi' ? 'English' : 'Việt'}
-            onClick={() => setSettings({ ...settings, language: language === 'vi' ? 'en' : 'vi' })}
-          >
-            <Languages />
-          </NavButton>
-          <NavButton
-            className="fullscreen-button"
-            label={t(fullscreen ? 'Exit fullscreen' : 'Enter fullscreen')}
-            text=""
-            onClick={toggleFullscreen}
-          >
-            {fullscreen ? <Minimize /> : <Expand />}
-          </NavButton>
-        </nav>
-      </header>
-      <main
-        className={`table ${game.hands.length > 1 ? 'is-split' : ''} ${game.hands.length > 2 ? 'many-hands' : ''} ${settings.liveFeedback ? 'with-feedback' : ''}`}
-        style={{ '--seats': game.hands.length } as CSSProperties}
-        aria-label={t('Blackjack table')}
-      >
-        <Shoe game={game} counting={settings.countTrainer} />
-        <div className="dealer-area">
-          <Hand
-            cards={game.dealer}
-            label={t('Dealer')}
-            hidden={dealerHidden}
-            dealer
-            dealing={game.phase === 'dealing'}
-            preview={preview}
-            peeking={game.phase === 'peeking'}
-            speed={speed}
-            reducedMotion={reducedMotion}
+            close={() => setModal(null)}
+            previewSound={() => audio.preview()}
+            toggleFullscreen={toggleFullscreen}
+            notice={notice}
+            touch={touch}
           />
-        </div>
-        <svg
-          className="table-lettering"
-          viewBox="0 0 900 175"
-          role="img"
-          aria-label={t('Blackjack pays 3 to 2. Dealer stands on all 17.')}
-        >
-          <defs>
-            <path id="letter-arc" d="M95 15 Q450 145 805 15" />
-            <path id="rule-arc" d="M145 72 Q450 178 755 72" />
-          </defs>
-          <path className="table-line" d="M65 96 Q450 245 835 96" />
-          <text className="table-title">
-            <textPath href="#letter-arc" startOffset="50%" textAnchor="middle">
-              {t('BLACKJACK PAYS 3 TO 2')}
-            </textPath>
-          </text>
-          <text className="table-rule">
-            <textPath href="#rule-arc" startOffset="50%" textAnchor="middle">
-              {t('DEALER STANDS ON ALL 17')}
-            </textPath>
-          </text>
-        </svg>
-        <div className="players-area">
-          {preview ? (
-            <div className="empty-seat">
-              <button
-                className="bet-spot"
-                disabled={!canBet(game) || canRefill(game)}
-                aria-label={t('Your bet is {amount}. Change it', { amount: game.bet })}
-                onClick={() => setModal('bet')}
-              >
-                <ChipStack amount={game.bet} max={6} />
-                <b>{credits(game.bet)}</b>
-                <span>{t('Tap to set your bet')}</span>
+        )}
+        {modal === 'strategy' && <Strategy game={game} close={() => setModal(null)} />}
+        {modal === 'hint' && settings.strategyHints && (
+          <Hint game={game} close={() => setModal(null)} />
+        )}
+        {modal === 'feedback' && settings.liveFeedback && feedback && (
+          <FeedbackDetails feedback={feedback} close={() => setModal(null)} />
+        )}
+        {modal === 'tracker' && (
+          <Tracker game={game} close={() => setModal(null)} reset={() => setModal('reset')} />
+        )}
+        {(modal === 'debt-double' || modal === 'debt-split') && game.hands[game.active] && (
+          <Dialog
+            title={t(modal === 'debt-double' ? 'Double with debt?' : 'Split with debt?')}
+            close={() => setModal(null)}
+          >
+            <p className="dialog-intro">
+              {t(
+                'This move needs {need} more credits. Your bankroll is {balance}. If you continue, it will become {after} credits. Any debt left after this round stays in your session, and later moves can use debt without asking again until your bankroll is positive.',
+                {
+                  need: credits(game.hands[game.active].bet),
+                  balance: credits(game.balance),
+                  after: credits(game.balance - game.hands[game.active].bet),
+                },
+              )}
+            </p>
+            <div className="reset-actions">
+              <button className="secondary" onClick={() => setModal(null)}>
+                {t('Cancel')}
               </button>
-              <button className="text-button" onClick={() => setModal('rules')}>
-                {t('New to blackjack? Learn to play')}
+              <button
+                className="primary"
+                onClick={() => {
+                  act({ type: modal === 'debt-double' ? 'DOUBLE' : 'SPLIT', allowDebt: true });
+                  setModal(null);
+                }}
+              >
+                {t(modal === 'debt-double' ? 'Double with debt' : 'Split with debt')}
               </button>
             </div>
-          ) : (
-            game.hands.map((hand, i) => (
-              <Hand
-                key={i}
-                cards={hand.cards}
-                label={
-                  game.hands.length === 1 ? t('Your hand') : `${t('Hand')} ${i + 1} · ${hand.bet}`
-                }
-                bet={hand.bet}
-                active={
-                  game.active === i && ['player', 'splitting', 'split-dealing'].includes(game.phase)
-                }
-                waiting={hand.cards.length === 1}
-                oneCardOnly={hand.split && hand.cards[0].rank === 'A'}
-                split={hand.split}
-                result={hand.result}
-                dealing={game.phase === 'dealing'}
-                speed={speed}
-                reducedMotion={reducedMotion}
-              />
-            ))
-          )}
-        </div>
-        <Session game={game} open={() => setModal('tracker')} />
-        <div
-          className={`table-message ${settled && net > 0 ? 'won' : ''} ${settled && net < 0 ? 'down' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {settings.liveFeedback && feedback ? (
-            <button
-              className={`decision-feedback ${feedback.correct ? 'correct' : 'incorrect'}`}
-              aria-label={t('Explain my last choice')}
-              onClick={() => setModal('feedback')}
-            >
-              <strong>
-                {t(shortChoice(feedback.chosen))} ·{' '}
-                {feedback.correct
-                  ? t('Correct')
-                  : `${t('Better')}: ${t(shortChoice(feedback.expected))}`}
-              </strong>
-              <span>{t('Basic strategy · Why?')}</span>
-            </button>
-          ) : (
-            <span>{tx(game.message)}</span>
-          )}
-          {game.phase === 'settled' ? (
-            <b>
-              {signed(net)} {t('credits')}
-            </b>
-          ) : preview ? (
-            <small>{t('Choose your chips. Make yourself at home.')}</small>
-          ) : null}
-        </div>
-        <div className="sr-only" aria-live="polite">
-          {announcement()}
-        </div>
-      </main>
-      <Controls
-        game={game}
-        act={act}
-        continueSession={() => setModal('refill')}
-        settings={settings}
-        showHint={() => setModal('hint')}
-        openBet={() => setModal('bet')}
-        betInvalid={betInvalid}
-        setBetInvalid={setBetInvalid}
-        resting={resting}
-        browserMenu={browserMenu}
-      />
-      {modal === 'bet' && (
-        <BetPad
-          game={game}
-          close={() => setModal(null)}
-          confirm={(amount, deal) => {
-            setModal(null);
-            setBetInvalid(false);
-            act({ type: 'BET', amount });
-            if (deal) {
-              setFeedback(null);
-              if (settings.haptics) navigator.vibrate?.(HAPTICS.DEAL ?? 0);
-              dispatch({ type: 'DEAL', decks: settings.decks });
-            }
-          }}
-        />
-      )}
-      {modal === 'rules' && (
-        <Rules
-          close={() => setModal(null)}
-          settings={settings}
-          learn={() => setModal('strategy')}
-          decks={game.decks}
-        />
-      )}
-      {modal === 'settings' && (
-        <Settings
-          settings={settings}
-          change={(next) => {
-            if (!next.liveFeedback) setFeedback(null);
-            audio.configure(next);
-            setSettings(next);
-            unlock();
-          }}
-          close={() => setModal(null)}
-          previewSound={() => audio.preview()}
-          toggleFullscreen={toggleFullscreen}
-          notice={notice}
-          touch={touch}
-        />
-      )}
-      {modal === 'strategy' && <Strategy game={game} close={() => setModal(null)} />}
-      {modal === 'hint' && settings.strategyHints && (
-        <Hint game={game} close={() => setModal(null)} />
-      )}
-      {modal === 'feedback' && settings.liveFeedback && feedback && (
-        <FeedbackDetails feedback={feedback} close={() => setModal(null)} />
-      )}
-      {modal === 'tracker' && (
-        <Tracker game={game} close={() => setModal(null)} reset={() => setModal('reset')} />
-      )}
-      {(modal === 'debt-double' || modal === 'debt-split') && game.hands[game.active] && (
-        <Dialog
-          title={t(modal === 'debt-double' ? 'Double with debt?' : 'Split with debt?')}
-          close={() => setModal(null)}
-        >
-          <p className="dialog-intro">
-            {t(
-              'This move needs {need} more credits. Your bankroll is {balance}. If you continue, it will become {after} credits. Any debt left after this round stays in your session, and later moves can use debt without asking again until your bankroll is positive.',
-              {
-                need: credits(game.hands[game.active].bet),
-                balance: credits(game.balance),
-                after: credits(game.balance - game.hands[game.active].bet),
-              },
-            )}
-          </p>
-          <div className="reset-actions">
-            <button className="secondary" onClick={() => setModal(null)}>
-              {t('Cancel')}
-            </button>
-            <button
-              className="primary"
-              onClick={() => {
-                act({ type: modal === 'debt-double' ? 'DOUBLE' : 'SPLIT', allowDebt: true });
-                setModal(null);
-              }}
-            >
-              {t(modal === 'debt-double' ? 'Double with debt' : 'Split with debt')}
-            </button>
+          </Dialog>
+        )}
+        {modal === 'refill' && (
+          <Dialog title={t('Keep your story going')} close={() => setModal(null)}>
+            <p className="dialog-intro">
+              {t(
+                'Your bankroll is below the 10-credit minimum. Add 2,500 virtual credits and keep your history, accuracy, and stats. Your net result stays at {net} and continues from there; added credits never count as winnings.',
+                { net: signed(game.stats.net) },
+              )}
+            </p>
+            <div className="reset-actions">
+              <button className="secondary" onClick={() => setModal('reset')}>
+                {t('Reset stats instead')}
+              </button>
+              <button
+                className="primary"
+                disabled={!canRefill(game)}
+                onClick={() => {
+                  dispatch({ type: 'REFILL' });
+                  setFeedback(null);
+                  setModal(null);
+                }}
+              >
+                {t('Add 2,500 · keep stats')}
+              </button>
+            </div>
+          </Dialog>
+        )}
+        {modal === 'reset' && (
+          <Dialog title={t('A fresh start?')} close={() => setModal(null)}>
+            <p className="dialog-intro">
+              {t(
+                'This clears your saved history and stats, and restores your bankroll to 2,500 virtual credits.',
+              )}
+            </p>
+            <div className="reset-actions">
+              <button className="secondary" onClick={() => setModal('tracker')}>
+                {t('Keep my session')}
+              </button>
+              <button
+                className="primary"
+                disabled={!canBet(game)}
+                onClick={() => {
+                  dispatch({ type: 'RESET' });
+                  setFeedback(null);
+                  setModal(null);
+                }}
+              >
+                {t('Start fresh')}
+              </button>
+            </div>
+          </Dialog>
+        )}
+        {/* Settings covers the page on phones, so it shows the notice itself. */}
+        {notice && !(modal === 'settings' && touch) && (
+          <div className="toast" role="status">
+            {notice}
           </div>
-        </Dialog>
-      )}
-      {modal === 'refill' && (
-        <Dialog title={t('Keep your story going')} close={() => setModal(null)}>
-          <p className="dialog-intro">
-            {t(
-              'Your bankroll is below the 10-credit minimum. Add 2,500 virtual credits and keep your history, accuracy, and stats. Your net result stays at {net} and continues from there; added credits never count as winnings.',
-              { net: signed(game.stats.net) },
-            )}
-          </p>
-          <div className="reset-actions">
-            <button className="secondary" onClick={() => setModal('reset')}>
-              {t('Reset stats instead')}
-            </button>
-            <button
-              className="primary"
-              disabled={!canRefill(game)}
-              onClick={() => {
-                dispatch({ type: 'REFILL' });
-                setFeedback(null);
-                setModal(null);
-              }}
-            >
-              {t('Add 2,500 · keep stats')}
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {modal === 'reset' && (
-        <Dialog title={t('A fresh start?')} close={() => setModal(null)}>
-          <p className="dialog-intro">
-            {t(
-              'This clears your saved history and stats, and restores your bankroll to 2,500 virtual credits.',
-            )}
-          </p>
-          <div className="reset-actions">
-            <button className="secondary" onClick={() => setModal('tracker')}>
-              {t('Keep my session')}
-            </button>
-            <button
-              className="primary"
-              disabled={!canBet(game)}
-              onClick={() => {
-                dispatch({ type: 'RESET' });
-                setFeedback(null);
-                setModal(null);
-              }}
-            >
-              {t('Start fresh')}
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {/* Settings covers the page on phones, so it shows the notice itself. */}
-      {notice && !(modal === 'settings' && touch) && (
-        <div className="toast" role="status">
-          {notice}
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </FourColor.Provider>
   );
 }

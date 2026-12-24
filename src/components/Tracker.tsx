@@ -4,6 +4,7 @@ import { accuracySummary } from '../accuracy';
 import { AccuracyStats } from './AccuracyStats';
 import { t, tResult } from '../i18n';
 import { Dialog } from './Dialog';
+import { SuitText } from './SuitText';
 
 export function Sparkline({ game, large = false }: { game: Game; large?: boolean }) {
   // Reconstruct cumulative results, including history older than the 100-round window.
@@ -172,7 +173,9 @@ export function Tracker({
                   <td>#{r.id}</td>
                   <td>
                     {r.player.map((p, i) => (
-                      <div key={i}>{p}</div>
+                      <div key={i}>
+                        <SuitText>{p}</SuitText>
+                      </div>
                     ))}
                   </td>
                   <td>{r.dealer > 21 ? t('Bust') : r.dealer}</td>

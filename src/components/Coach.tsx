@@ -3,13 +3,16 @@ import { DECISION_LABELS } from '../accuracy';
 import { situation, type Feedback } from '../coaching';
 import { t, tSituation, tx } from '../i18n';
 import { Dialog } from './Dialog';
+import { SuitText } from './SuitText';
 
 export function Hint({ game, close }: { game: Game; close: () => void }) {
   const advice = currentAdvice(game);
   if (!advice) return null;
   return (
     <Dialog title={t('Your next move')} close={close}>
-      <p className="dialog-intro">{tSituation(situation(game))}</p>
+      <p className="dialog-intro">
+        <SuitText>{tSituation(situation(game))}</SuitText>
+      </p>
       <section className="coach-answer" aria-label="Strategy hint">
         <span className="eyeline">{t('Basic strategy recommends')}</span>
         <h3>{t(advice.name)}</h3>
@@ -31,7 +34,7 @@ export function FeedbackDetails({ feedback, close }: { feedback: Feedback; close
   return (
     <Dialog title={t('Your last choice')} close={close}>
       <p className="dialog-intro">
-        {tSituation(feedback.situation)} · {t('before your choice')}
+        <SuitText>{tSituation(feedback.situation)}</SuitText> · {t('before your choice')}
       </p>
       <section className="coach-answer" aria-label="Decision explanation">
         <span className="eyeline">

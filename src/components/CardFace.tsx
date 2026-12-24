@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import type { Card, Suit } from '../game';
 
 /* Suits are drawn, not typed: ♥ and ♠ become colour emoji in some mobile fonts. */
@@ -109,7 +110,17 @@ const COURTS = import.meta.glob('../courts/*.svg', {
   import: 'default',
   eager: true,
 }) as Record<string, string>;
-const courtUrl = ({ rank, suit }: Card) => COURTS[`../courts/${rank}${suit[0].toUpperCase()}.svg`];
+// Diamonds and clubs with the four-colour suits also applied to the small symbols in the robes.
+const FOUR_COLOR_COURTS = import.meta.glob('../courts/four/*.svg', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+export const FourColor = createContext(false);
+const courtUrl = ({ rank, suit }: Card, fourColor: boolean) => {
+  const file = `${rank}${suit[0].toUpperCase()}.svg`;
+  return (fourColor && FOUR_COLOR_COURTS[`../courts/four/${file}`]) || COURTS[`../courts/${file}`];
+};
 /** Decoded before they are dealt, so a court card never arrives blank. */
 export function preloadCourts() {
   return Object.values(COURTS).map((url) => {
@@ -121,6 +132,7 @@ export function preloadCourts() {
 }
 export function Face({ card }: { card: Card }) {
   const { rank, suit } = card;
+  const fourColor = useContext(FourColor);
   const corner = (
     <g>
       <text
@@ -147,7 +159,7 @@ export function Face({ card }: { card: Card }) {
           PIPS[rank].map(([x, y]) => <Pip key={`${x}-${y}`} suit={suit} x={x} y={y} size={17} />)
         ) : (
           <g>
-            <image href={courtUrl(card)} x="21" y="16.2" width="58" height="111.6" />
+            <image href={courtUrl(card, fourColor)} x="21" y="16.2" width="58" height="111.6" />
             <rect className="court-frame" x="21" y="16.2" width="58" height="111.6" />
             <Pip suit={suit} x={28} y={24} size={10} />
             <Pip suit={suit} x={72} y={120} size={10} />

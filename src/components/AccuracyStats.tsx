@@ -1,5 +1,6 @@
 import { accuracySummary, DECISION_LABELS } from '../accuracy';
 import { t, tx } from '../i18n';
+import { SuitText } from './SuitText';
 import { canBet, type Game } from '../game';
 
 function rate(correct: number, total: number) {
@@ -108,11 +109,11 @@ export function AccuracyStats({ game }: { game: Game }) {
                                 : t('Original hand')}
                           </b>
                           <span>
-                            {t('Dealer shows')} {d.upcard}
+                            {t('Dealer shows')} <SuitText>{d.upcard}</SuitText>
                           </span>
                         </div>
                         <p className="decision-cards">
-                          {d.cards.join(' ')}{' '}
+                          <SuitText>{d.cards.join(' ')}</SuitText>{' '}
                           <span>
                             · {t(d.soft ? 'Soft {total}' : 'Hard {total}', { total: d.total })}
                           </span>

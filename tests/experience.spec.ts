@@ -539,3 +539,60 @@ test('a phone without full screen gets its answer inside Settings', async ({ bro
   await expect(answer).toBeInViewport();
   await context.close();
 });
+
+test('the outcome waits for the face-down card to turn', async ({ page }) => {
+  await table(
+    page,
+    { ...inPlay, phase: 'peeking', dealer: [card('A', 8), card('K', 9)] },
+    { speed: 'slow' },
+  );
+  await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
+  await expect(page.locator('.table-message')).toHaveText('Dealer reveals…');
+  await expect(page.locator('.hand-result')).toHaveCount(0);
+  await expect(page.locator('.hand-result')).toHaveText('LOSS');
+  await expect(page.locator('.dealer-hand .card-back')).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [740, 360],
+  [844, 412],
+  [701, 500],
+])
+  test(`four hands and the counting trainer fit ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await table(
+      page,
+      {
+        ...inPlay,
+        hands: [
+          hand(['A', '3'], true),
+          hand(['10', '9'], true),
+          hand(['A', '2', '4'], true),
+          { ...hand(['8'], true) },
+        ],
+      },
+      { countTrainer: true, liveFeedback: true, reducedMotion: true },
+    );
+    const collisions = await page.evaluate(() => {
+      const items = [
+        ...document.querySelectorAll(
+          '.hand-label > *, .hand-status > *, .table-message > *, .shoe-text, .count-trainer',
+        ),
+      ]
+        .filter((el) => el.getClientRects().length)
+        .map((el) => [el.textContent, el.getBoundingClientRect()] as const);
+      return items.flatMap(([a, r], i) =>
+        items
+          .slice(i + 1)
+          .filter(
+            ([, o]) =>
+              r.left < o.right - 1 &&
+              r.right > o.left + 1 &&
+              r.top < o.bottom - 1 &&
+              r.bottom > o.top + 1,
+          )
+          .map(([b]) => `${a} / ${b}`),
+      );
+    });
+    expect(collisions).toEqual([]);
+  });

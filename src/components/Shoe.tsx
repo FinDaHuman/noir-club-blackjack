@@ -33,7 +33,7 @@ export function Shoe({ game, counting }: { game: Game; counting: boolean }) {
         </div>
       </div>
       <div
-        className="discards"
+        className={`discards ${counting ? 'counting' : ''}`}
         role="img"
         aria-label={t('{count} cards in the discard tray', { count: discards })}
       >
