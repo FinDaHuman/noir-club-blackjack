@@ -215,7 +215,15 @@ export function Hand({
       </div>
       {!dealer && (
         <div className="hand-label">
-          {bet > 0 && <ChipStack amount={bet} />}
+          {bet > 0 && (
+            <div className={`wager ${result ? `wager-${result}` : ''}`}>
+              {/* A surrender leaves half the stake; the dealer sweeps up a losing one. */}
+              <ChipStack amount={result === 'surrender' ? bet / 2 : bet} />
+              {outcome === 'won' && (
+                <ChipStack className="payout" amount={result === 'blackjack' ? bet * 1.5 : bet} />
+              )}
+            </div>
+          )}
           <span>
             {label}
             {active && <i />}

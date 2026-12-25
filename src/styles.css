@@ -667,47 +667,115 @@ nav {
 
 /* ---------- Chips and the betting spot ---------- */
 .chip-10 {
-  --chip: #4f504a;
-  --chip-light: #6c6d66;
-  --chip-dark: #2a2b27;
+  --chip: #45484d;
+  --chip-light: #666a70;
+  --chip-dark: #1f2124;
 }
-.chip-1,
-.chip-5 {
+.chip-1 {
   --chip: #a8937a;
-  --chip-light: #c2ad93;
-  --chip-dark: #6b5b48;
+  --chip-light: #c8b398;
+  --chip-dark: #5f5040;
+}
+.chip-5 {
+  --chip: #b9631f;
+  --chip-light: #d9853f;
+  --chip-dark: #5e2e0a;
 }
 .chip-25 {
-  --chip: #8e352b;
-  --chip-light: #ac4c40;
-  --chip-dark: #4d1a14;
+  --chip: #b02a2c;
+  --chip-light: #d1484a;
+  --chip-dark: #560f12;
 }
 .chip-50 {
-  --chip: #0c6950;
-  --chip-light: #218a6c;
-  --chip-dark: #053829;
+  --chip: #0b7a55;
+  --chip-light: #22a077;
+  --chip-dark: #043a28;
 }
 .chip-100 {
-  --chip: #2b5577;
-  --chip-light: #437298;
-  --chip-dark: #152d41;
+  --chip: #235fa3;
+  --chip-light: #4484cc;
+  --chip-dark: #0d2b50;
 }
 .chip-500 {
-  --chip: #613470;
-  --chip-light: #7e4b8f;
-  --chip-dark: #331a3c;
+  --chip: #6c3199;
+  --chip-light: #9152c2;
+  --chip-dark: #321049;
 }
 .chip-stack {
-  width: var(--disc, 26px);
+  --chip-spot: #f6ecd4;
+  width: var(--disc, 28px);
   flex-shrink: 0;
-  filter: drop-shadow(0 2px 2px #0008);
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px #0009);
 }
-.won .chip-stack {
-  animation: payout 0.55s ease-out backwards;
+.stacked-chip {
+  animation: chip-drop 0.26s cubic-bezier(0.4, 0, 0.7, 1) backwards;
+}
+@keyframes chip-drop {
+  from {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+  70% {
+    transform: none;
+    opacity: 1;
+  }
+  85% {
+    transform: translateY(-1.5px);
+  }
+}
+.chip-toss {
+  display: grid;
+  place-items: center;
+  --chip-spot: #f6ecd4;
+  position: fixed;
+  z-index: 15;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 8px #0007);
+}
+/* The stake beside a hand. Winnings land next to it without moving the label. */
+.wager {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  pointer-events: none;
+  animation: stake 0.42s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+@keyframes stake {
+  from {
+    transform: translateY(-34px) scale(1.7);
+    opacity: 0.4;
+  }
+}
+.wager .payout {
+  position: absolute;
+  right: calc(100% + 3px);
+  bottom: 0;
+  animation: payout 0.6s cubic-bezier(0.2, 0.75, 0.3, 1) 0.15s backwards;
+}
+.payout .stacked-chip {
+  animation: none;
 }
 @keyframes payout {
   from {
-    transform: translateY(-46px);
+    transform: translate(34px, -130px) scale(1.35);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  78% {
+    transform: translate(0, 2px) scale(1);
+  }
+}
+.wager-loss {
+  animation: sweep 0.5s cubic-bezier(0.6, 0, 0.8, 0.5) 0.25s forwards;
+}
+@keyframes sweep {
+  to {
+    transform: translateY(-120px) scale(0.8);
     opacity: 0;
   }
 }
@@ -736,7 +804,7 @@ nav {
   gap: 5px;
 }
 .bet-spot .chip-stack {
-  --disc: 42px;
+  --disc: clamp(42px, calc(var(--card-w) * 0.4), 62px);
 }
 .bet-spot b {
   font-size: 26px;
@@ -995,42 +1063,55 @@ nav {
   gap: clamp(8px, 1.2vw, 18px);
 }
 .chip {
+  --chip-spot: #f6ecd4;
   position: relative;
   flex-shrink: 0;
   border: 0;
   border-radius: 50%;
-  width: 48px;
-  height: 48px;
-  padding: 5px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
   display: grid;
   place-items: center;
-  color: #fbf3e2;
-  background: repeating-conic-gradient(from 12deg, #e2d5b7 0deg 13deg, var(--chip) 13deg 60deg);
-  box-shadow:
-    0 3px 0 var(--chip-dark),
-    0 5px 0 #d6c6a970,
-    1px 9px 7px #0009,
-    inset 0 0 0 1px #ffffff66;
+  background: none;
+  box-shadow: 0 7px 9px #0009;
+  transition:
+    transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1),
+    box-shadow 0.22s,
+    opacity 0.2s;
 }
-.chip span {
+.chip-face {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  box-shadow:
-    inset 0 0 0 1px #c4b58b70,
-    0 0 0 1px #fcf5da40;
-  background: radial-gradient(circle at 35% 25%, var(--chip-light), var(--chip-dark));
+  overflow: visible;
+}
+.chip span,
+.chip-toss span {
+  position: relative;
+  color: var(--chip-dark);
   font-family: 'DM Sans Variable', sans-serif;
   font-size: 15px;
-  font-weight: 600;
-  text-shadow: 0 1px 2px #000;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+:is(.chip-100, .chip-500) > span {
+  font-size: 13px;
 }
 .chip.selected {
-  outline: 2px solid #f0d08a;
-  outline-offset: 3px;
-  transform: translateY(-2px);
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 3px #05251c,
+    0 0 0 5px #f0d08a,
+    0 0 18px 4px #f0d08a59,
+    0 10px 12px #000a;
+}
+.chip:not(:disabled):active {
+  transform: translateY(2px) scale(0.94);
+  box-shadow: 0 3px 4px #000a;
+  transition-duration: 0.06s;
 }
 .actions {
   display: grid;
@@ -1161,8 +1242,8 @@ kbd {
   .primary:hover:not(:disabled) {
     background: linear-gradient(120deg, #f1dbae, #dec18a);
   }
-  .chip:not(:disabled):hover {
-    transform: translateY(-4px);
+  .chip:not(:disabled):not(:active):hover {
+    transform: translateY(-5px) rotate(-8deg);
   }
   .bet-spot:hover:not(:disabled) {
     border-color: #f6dca4;
@@ -2726,7 +2807,7 @@ select {
     max(0px, calc((100% - var(--card-w) - 8px) / max(1, var(--count) - 1)))
   );
 }
-.many-hands .hand-label .chip-stack {
+.many-hands .hand-label .wager {
   display: none;
 }
 @media (max-width: 700px) {
@@ -2756,7 +2837,7 @@ select {
   .many-hands .hand-label .score {
     font-size: 17px;
   }
-  .is-split .hand-label .chip-stack {
+  .is-split .hand-label .wager {
     display: none;
   }
   .is-split .hand-label {
@@ -2928,7 +3009,7 @@ select {
     height: 42px;
   }
   .chip span {
-    font-size: 13px;
+    font-size: 12px;
   }
   .actions {
     grid-column: auto;
@@ -3037,7 +3118,9 @@ select {
   .chip {
     width: 38px;
     height: 38px;
-    padding: 4px;
+  }
+  .chip span {
+    font-size: 11px;
   }
   .chips {
     gap: 8px;
@@ -3077,7 +3160,7 @@ select {
     font-size: 10px;
     text-transform: none;
   }
-  .hand-label .chip-stack {
+  .hand-label .wager {
     display: none;
   }
   .hand-status {
@@ -3341,6 +3424,6 @@ select {
     border: 1px solid ButtonText;
   }
   .chip.selected {
-    outline-color: Highlight;
+    outline: 3px solid Highlight;
   }
 }

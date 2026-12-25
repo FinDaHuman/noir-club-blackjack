@@ -15,6 +15,7 @@ import {
   type Game,
 } from '../game';
 import { t } from '../i18n';
+import { ChipFace, tossChip } from './Chips';
 
 const MOVES = [
   ['HIT', 'Hit', 'Take a card'],
@@ -165,8 +166,13 @@ export function Controls({
               disabled={n > maxBet(game)}
               aria-label={t('Bet {amount} credits', { amount: n })}
               aria-pressed={game.bet === n}
-              onClick={() => bet(n)}
+              data-chip={`chip-${n}`}
+              onClick={(e) => {
+                if (n !== game.bet) tossChip(e.currentTarget);
+                bet(n);
+              }}
             >
+              <ChipFace />
               <span>{n}</span>
             </button>
           ))}

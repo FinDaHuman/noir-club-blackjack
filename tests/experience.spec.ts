@@ -760,3 +760,28 @@ test('four-colour court cards are available offline', async ({ page, context, br
   );
   expect(loaded).toEqual([true, true]);
 });
+
+test('a tapped chip lands on the betting spot, and stays put with reduced motion', async ({
+  page,
+}) => {
+  await page.goto('./');
+  // Counts every chip put in flight, however briefly it is on the page.
+  await page.evaluate(() => {
+    (window as any).__tossed = 0;
+    new MutationObserver((changes) => {
+      for (const change of changes)
+        for (const node of change.addedNodes)
+          if (node instanceof Element && node.matches('.chip-toss')) (window as any).__tossed++;
+    }).observe(document.body, { childList: true });
+  });
+  const tossed = () => page.evaluate(() => (window as any).__tossed as number);
+  await page.getByRole('button', { name: 'Bet 100 credits' }).click();
+  await expect(page.locator('.bet-spot b')).toHaveText('100');
+  expect(await tossed()).toBe(1);
+  await expect(page.locator('.chip-toss')).toHaveCount(0);
+  await expect(page.locator('.bet-spot .stacked-chip')).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Bet 25 credits' }).click();
+  await expect(page.locator('.bet-spot b')).toHaveText('25');
+  expect(await tossed()).toBe(1);
+});
