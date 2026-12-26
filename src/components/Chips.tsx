@@ -211,23 +211,26 @@ export function tossChip(button: HTMLElement) {
     const x = to.left + to.width / 2 - from.left - from.width / 2;
     const y = to.top + to.height / 2 - from.top - from.height / 2;
     const scale = to.width / from.width;
-    const duration = 380;
-    stack.animate([{ opacity: 0 }, { opacity: 0 }], { duration: duration - 40 });
-    const toss = flight.animate(
-      [
-        { transform: 'none', easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
-        {
-          transform: `translate(${x * 0.55}px, ${y * 0.8 - 26}px) rotate(200deg) scale(${(1 + scale) / 2 + 0.12})`,
-          offset: 0.55,
-          easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)',
-        },
-        // Flattens to the angle of the stack as it lands.
-        { transform: `translate(${x}px, ${y}px) scale(${scale}, ${scale * 0.45}) rotate(360deg)` },
-      ],
-      { duration, fill: 'forwards' },
-    );
+    const duration = 400;
+    // The real stack stays hidden until the chip has landed on it.
+    const hidden = stack.animate([{ opacity: 0 }, { opacity: 0 }], { duration, fill: 'forwards' });
+    // One arc without a pause. The tilt stays small, so the number can always be read, and the
+    // chip levels out before it flattens to the angle of the stack.
+    const steps = 20;
+    const path = Array.from({ length: steps + 1 }, (_, i) => {
+      const p = 1 - (1 - i / steps) ** 1.5;
+      const land = Math.max(0, (p - 0.55) / 0.45);
+      const size = 1 + (scale - 1) * p + 0.12 * Math.sin(Math.PI * p);
+      const lift = 44 * 4 * p * (1 - p);
+      const tilt = 14 * Math.sin(Math.PI * Math.min(1, p / 0.8));
+      return {
+        transform: `translate(${x * p}px, ${y * p - lift}px) scale(${size}, ${size * (1 - 0.55 * land * land)}) rotate(${tilt}deg)`,
+      };
+    });
+    const toss = flight.animate(path, { duration, fill: 'forwards' });
     toss.onfinish = toss.oncancel = () => {
       flight.remove();
+      hidden.cancel();
       stack.animate(
         [
           { transform: 'translateY(-5px)' },

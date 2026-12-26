@@ -785,3 +785,45 @@ test('a tapped chip lands on the betting spot, and stays put with reduced motion
   await expect(page.locator('.bet-spot b')).toHaveText('25');
   expect(await tossed()).toBe(1);
 });
+
+test('a tossed chip stays readable, keeps moving and lands flat', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => {
+    // Freeze the toss as it starts, so that every moment of it can be measured.
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (this.matches('.chip-toss')) {
+        animation.pause();
+        (window as any).__toss = animation;
+      }
+      return animation;
+    };
+  });
+  await page.getByRole('button', { name: 'Bet 25 credits' }).click();
+  await page.waitForFunction(() => (window as any).__toss);
+  const frames = await page.evaluate(() => {
+    const toss = (window as any).__toss as Animation;
+    const chip = document.querySelector('.chip-toss')!;
+    const duration = Number(toss.effect!.getComputedTiming().duration);
+    return Array.from({ length: 25 }, (_, i) => {
+      toss.currentTime = (duration * i) / 25;
+      const m = new DOMMatrix(getComputedStyle(chip).transform);
+      return { x: m.e, y: m.f, turn: (Math.atan2(-m.c, m.a) * 180) / Math.PI };
+    });
+  });
+  for (const frame of frames) expect(Math.abs(frame.turn)).toBeLessThan(20);
+  expect(Math.abs(frames.at(-1)!.turn)).toBeLessThan(1);
+  const travel = frames
+    .slice(1)
+    .map((frame, i) => Math.hypot(frame.x - frames[i].x, frame.y - frames[i].y));
+  // It eases into the landing, but never hangs in the air on the way.
+  expect(Math.min(...travel.slice(0, 18))).toBeGreaterThan(2);
+  const opacity = () =>
+    page.locator('.bet-spot .chip-stack').evaluate((el) => getComputedStyle(el).opacity);
+  await page.waitForTimeout(600);
+  expect(await opacity()).toBe('0');
+  await page.evaluate(() => (window as any).__toss.finish());
+  await expect(page.locator('.chip-toss')).toHaveCount(0);
+  expect(await opacity()).toBe('1');
+});
