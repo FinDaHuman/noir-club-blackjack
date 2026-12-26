@@ -186,6 +186,90 @@ test('split hands remain above felt and inside the safe table during animation',
   await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
   expect((await saved(page)).stats.hands).toBe(2);
 });
+test('three 10-credit split hands winning twice and losing once net +10 in the table and tracker', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
+  });
+  await page.addInitScript(
+    ({ key, settings }) => localStorage.setItem(key, JSON.stringify(settings)),
+    {
+      key: SETTINGS_KEY,
+      settings: { ...DEFAULT_SETTINGS, music: false, effects: false, speed: 'fast' },
+    },
+  );
+  const ranks = ['10', '7', 'K', '5', '10', 'J', '5', '2', '8', '2', '4'];
+  const suits: Card['suit'][] = [
+    'diamonds',
+    'clubs',
+    'diamonds',
+    'hearts',
+    'clubs',
+    'clubs',
+    'clubs',
+    'diamonds',
+    'hearts',
+    'diamonds',
+    'diamonds',
+  ];
+  await seed(page, [], {
+    balance: 485,
+    bet: 10,
+    shoe: [
+      ...ranks.map((rank, i) => ({ rank, suit: suits[i], id: `reported-${i}` })),
+      ...makeShoe(),
+    ],
+  });
+  await expect(page).toHaveTitle('Noir Club — Blackjack');
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+  await expect(page.locator('.bankroll strong')).toHaveText('475');
+  for (const balance of ['465', '455']) {
+    await page.getByRole('button', { name: 'Split', exact: true }).click();
+    await expect(page.locator('.bankroll strong')).toHaveText(balance);
+    await expect(page.getByRole('button', { name: 'Stand', exact: true })).toBeEnabled();
+  }
+  for (const name of ['Stand', 'Stand', 'Hit', 'Stand'])
+    await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.locator('.app')).toHaveAttribute('data-phase', 'settled');
+  await expect(page.locator('.table-message b')).toHaveText('+10 credits');
+  await expect(page.locator('.bankroll strong')).toHaveText('495');
+  await expect(page.locator('.player-hand .hand-status')).toHaveText(['WIN', 'LOSS', 'WIN']);
+  expect(await saved(page)).toMatchObject({
+    balance: 495,
+    stats: { rounds: 1, hands: 3, wins: 2, losses: 1, wagered: 30, net: 10 },
+    history: [{ wager: 30, net: 10, balance: 495, results: ['win', 'loss', 'win'] }],
+  });
+  await assertViewport(page);
+  await assertHandClearance(page);
+  const screenshotPath = test.info().outputPath('three-hand-net-result.png');
+  await page.screenshot({ path: screenshotPath });
+  await test.info().attach('three-hand-net-result', {
+    path: screenshotPath,
+    contentType: 'image/png',
+  });
+  await tracker(page);
+  await expect(page.getByRole('cell', { name: '+10', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'win / loss / win', exact: true })).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const download = await downloadPromise;
+  const csv = await readFile((await download.path())!, 'utf8');
+  expect(csv.split('\n')[1]).toContain(',18,30,10,495,win / loss / win,');
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  const restored = await page.context().newPage();
+  await restored.goto('./');
+  expect(await saved(restored)).toMatchObject({
+    balance: 495,
+    stats: { net: 10, wagered: 30 },
+    history: [{ net: 10, wager: 30, balance: 495 }],
+  });
+  await restored.close();
+  expect(errors).toEqual([]);
+});
+
 test('audio creates running output and independent settings persist', async ({ page }) => {
   await page.addInitScript(() => {
     const Original = window.AudioContext;
@@ -536,8 +620,8 @@ test('accuracy and mistake review stay in the tracker and include only completed
   await expect(page.locator('.accuracy-decision-rate')).toHaveText('50%');
   await page.locator('.accuracy-review summary').click();
   await expect(page.locator('.decision-review-list li')).toHaveCount(1);
-  await expect(page.locator('.decision-cards')).toContainText('10♠ 2♠');
-  await expect(page.locator('.decision-cards')).not.toContainText('10♠ 2♠ 2♠');
+  await expect(page.locator('.decision-cards')).toContainText('10♠\uFE0E 2♠\uFE0E');
+  await expect(page.locator('.decision-cards')).not.toContainText('10♠\uFE0E 2♠\uFE0E 2♠\uFE0E');
   await expect(page.locator('.decision-comparison dd')).toHaveText(['Hit', 'Stand']);
   expect(
     await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
@@ -1176,7 +1260,7 @@ for (const [width, height] of [
     await assertViewport(page);
     await page.getByRole('button', { name: 'Show strategy hint' }).click();
     await expect(page.locator('.coach-answer h3')).toHaveText('Stand');
-    await expect(page.getByRole('dialog')).toContainText('10♠ 2♠ (12) vs 6♠');
+    await expect(page.getByRole('dialog')).toContainText('10♠\uFE0E 2♠\uFE0E (12) vs 6♠\uFE0E');
     expect(await saved(page)).toEqual(initial);
     await page.getByRole('button', { name: 'Back to my hand' }).click();
     await monitorCards(page, 1600);
@@ -1185,7 +1269,7 @@ for (const [width, height] of [
     await assertMotion(page);
     await assertViewport(page);
     await page.getByRole('button', { name: 'Explain my last choice' }).click();
-    await expect(page.getByRole('dialog')).toContainText('(12) vs 6♠ · before your choice');
+    await expect(page.getByRole('dialog')).toContainText('(12) vs 6♠\uFE0E · before your choice');
     await expect(page.getByRole('dialog')).not.toContainText('(14) vs');
     await expect(page.locator('.coach-answer')).toContainText('Recommended: Stand');
     await page.getByRole('button', { name: 'Back to the table' }).click();

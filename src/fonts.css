@@ -1,7 +1,20 @@
+/* DM Sans has no Vietnamese glyphs. This family downloads only when Vietnamese is selected. */
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/500.css';
+@import '@fontsource/be-vietnam-pro/600.css';
 @font-face {
   font-family: 'DM Sans Variable';
   font-style: normal;
   font-display: swap;
   font-weight: 100 1000;
   src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
+}
+/* Card ranks: the same printed serif on every device. */
+@font-face {
+  font-family: 'Libre Baskerville';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/libre-baskerville/files/libre-baskerville-latin-700-normal.woff2')
+    format('woff2');
 }

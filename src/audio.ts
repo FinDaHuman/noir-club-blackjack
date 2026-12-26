@@ -44,8 +44,8 @@ class TableAudio {
     }
   }
   configure(settings: Settings) {
-    this.music = settings.music;
-    this.effects = settings.effects;
+    this.music = settings.music && !settings.muted;
+    this.effects = settings.effects && !settings.muted;
     this.musicVolume = settings.musicVolume;
     this.effectsVolume = settings.effectsVolume;
     if (this.context) {
@@ -161,7 +161,7 @@ class TableAudio {
     this.play('win', 0.65);
     return 'playing';
   }
-  play(effect: 'card' | 'chip' | 'win' | 'loss' | 'push', delay = 0) {
+  play(effect: 'card' | 'chip' | 'shuffle' | 'win' | 'loss' | 'push', delay = 0) {
     const ctx = this.context;
     if (
       !ctx ||
@@ -176,6 +176,8 @@ class TableAudio {
     if (effect === 'card') {
       this.noise(now, 0.16, 0.2, output, 900);
       this.tone(160, now + 0.06, 0.05, 0.06, output);
+    } else if (effect === 'shuffle') {
+      for (let i = 0; i < 14; i++) this.noise(now + i * 0.035, 0.05, 0.13, output, 1800);
     } else if (effect === 'chip') {
       this.tone(1850, now, 0.055, 0.05, output, 'triangle');
       this.tone(2600, now + 0.035, 0.045, 0.035, output);

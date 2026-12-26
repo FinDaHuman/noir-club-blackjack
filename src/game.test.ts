@@ -151,6 +151,47 @@ describe('actions, split rules and accounting', () => {
     expect(g.hands[0].bet).toBe(100);
     expect(g.balance).toBe(2350);
   });
+  it.each([
+    { middleCard: '5', middleTotal: 15, middleResult: 'loss', net: 10 },
+    { middleCard: '8', middleTotal: 18, middleResult: 'push', net: 20 },
+    { middleCard: 'J', middleTotal: 20, middleResult: 'win', net: 30 },
+  ])('nets all three split wagers when the middle hand is a $middleResult', (scenario) => {
+    // Reproduce the reported 20 / 15 / 20 versus dealer 18 through real splits,
+    // then distinguish losing, pushing and winning the third 10-credit wager.
+    let g = {
+      ...newGame([
+        ...cards('10', '7', 'K', '5', '10', 'J', scenario.middleCard, '2', '8', '2', '4'),
+        ...makeShoe(),
+      ]),
+      balance: 485,
+      bet: 10,
+    };
+    g = reducer(g, { type: 'DEAL' });
+    expect(g.balance).toBe(475);
+    g = reducer(g, { type: 'READY' });
+    for (const balance of [465, 455]) {
+      g = reducer(g, { type: 'SPLIT' });
+      expect(g.balance).toBe(balance);
+      g = reducer(reducer(g, { type: 'READY' }), { type: 'READY' });
+    }
+    for (const type of ['STAND', 'READY', 'STAND', 'READY', 'HIT', 'READY', 'STAND'] as const)
+      g = reducer(g, { type });
+    expect(g.balance).toBe(455);
+    g = finish(g);
+    expect(g.hands.map((h) => score(h.cards).total)).toEqual([20, scenario.middleTotal, 20]);
+    expect(g.hands.map((h) => h.bet)).toEqual([10, 10, 10]);
+    expect(g.dealer.map((c) => c.rank)).toEqual(['7', '5', '2', '4']);
+    expect(g.history[0]).toMatchObject({
+      dealer: 18,
+      wager: 30,
+      net: scenario.net,
+      balance: 485 + scenario.net,
+      results: ['win', scenario.middleResult, 'win'],
+    });
+    expect(g.stats).toMatchObject({ rounds: 1, hands: 3, wagered: 30, net: scenario.net });
+    expect(g.balance).toBe(485 + scenario.net);
+    expect(reducer(g, { type: 'DEALER_TICK' })).toBe(g);
+  });
   it('re-splits to four hands, charges once per split, and rejects a fifth hand', () => {
     let g = ready('3', '6', '3', '10', '3', '3', '3', '8', '9', '10', '5');
     for (let count = 2; count <= 4; count++) {

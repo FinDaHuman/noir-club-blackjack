@@ -19,6 +19,16 @@ export type Settings = {
   showHints: boolean;
   strategyHints: boolean;
   liveFeedback: boolean;
+  muted: boolean;
+  haptics: boolean;
+  actionTips: boolean;
+  fourColor: boolean;
+  countTrainer: boolean;
+  decks: 4 | 6 | 8;
+  felt: 'emerald' | 'midnight' | 'burgundy';
+  cardBack: 'emerald' | 'sapphire' | 'ruby';
+  menuSpace: 'auto' | 'on' | 'off';
+  language: 'en' | 'vi';
   keys: Record<ShortcutAction, string>;
 };
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,8 +42,25 @@ export const DEFAULT_SETTINGS: Settings = {
   showHints: true,
   strategyHints: false,
   liveFeedback: false,
+  muted: false,
+  haptics: false,
+  actionTips: true,
+  fourColor: false,
+  countTrainer: false,
+  decks: 6,
+  felt: 'emerald',
+  cardBack: 'emerald',
+  menuSpace: 'auto',
+  language: 'en',
   keys: { HIT: 'h', STAND: 's', DOUBLE: 'd', SPLIT: 'p', SURRENDER: 'r', DEAL: ' ' },
 };
+const CHOICES = {
+  decks: [4, 6, 8],
+  felt: ['emerald', 'midnight', 'burgundy'],
+  cardBack: ['emerald', 'sapphire', 'ruby'],
+  menuSpace: ['auto', 'on', 'off'],
+  language: ['en', 'vi'],
+} as const;
 export const SPEED_FACTOR = { slow: 2, relaxed: 1.5, normal: 1, quick: 0.7, fast: 0.5 };
 export const keyLabel = (key: string) => (key === ' ' ? 'Space' : key.toUpperCase());
 export const validKey = (key: string) => /^[a-z0-9 ]$/.test(key);
@@ -49,11 +76,19 @@ export function normalizeSettings(value: unknown): Settings {
     'showHints',
     'strategyHints',
     'liveFeedback',
+    'muted',
+    'haptics',
+    'actionTips',
+    'fourColor',
+    'countTrainer',
   ] as const)
     if (typeof source[key] === 'boolean') result[key] = source[key];
   for (const key of ['musicVolume', 'effectsVolume'] as const)
     if (typeof source[key] === 'number' && Number.isFinite(source[key]))
       result[key] = Math.round(Math.max(0, Math.min(100, source[key])));
+  for (const key of Object.keys(CHOICES) as (keyof typeof CHOICES)[])
+    if ((CHOICES[key] as readonly unknown[]).includes(source[key]))
+      Object.assign(result, { [key]: source[key] });
   if (source.speed && Object.hasOwn(SPEED_FACTOR, source.speed)) result.speed = source.speed;
   // A malformed or colliding mapping falls back as a group, keeping every action reachable.
   if (
