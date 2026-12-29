@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { ArrowDownToLine, ArrowRight, RotateCcw, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, RotateCcw } from 'lucide-react';
 import { BANKROLL_REFILL, canBet, credits, signed, type Game } from '../game';
 import { accuracySummary } from '../accuracy';
 import { AccuracyStats } from './AccuracyStats';
-import { SHORTCUTS, keyLabel, type Settings } from '../settings';
+import { t, tResult } from '../i18n';
+import { Dialog } from './Dialog';
+import { SuitText } from './SuitText';
 
 export function Sparkline({ game, large = false }: { game: Game; large?: boolean }) {
   // Reconstruct cumulative results, including history older than the 100-round window.
@@ -23,7 +24,9 @@ export function Sparkline({ game, large = false }: { game: Game; large?: boolean
       className={`sparkline ${large ? 'large' : ''}`}
       viewBox="0 0 300 100"
       role="img"
-      aria-label={`Net result trend, cumulative result ${signed(game.stats.net)} credits`}
+      aria-label={t('Net result trend, cumulative result {net} credits', {
+        net: signed(game.stats.net),
+      })}
     >
       <path d="M0 90H300" className="chart-baseline" />
       <polyline points={points} />
@@ -34,72 +37,26 @@ export function Session({ game, open }: { game: Game; open: () => void }) {
   const { stats } = game;
   return (
     <aside className="session">
-      <h2>Your session</h2>
+      <h2>{t('Your session')}</h2>
       <dl>
         <div>
-          <dt>Hands played</dt>
+          <dt>{t('Hands played')}</dt>
           <dd>{stats.hands}</dd>
         </div>
         <div>
-          <dt>Win rate</dt>
+          <dt>{t('Win rate')}</dt>
           <dd>{stats.hands ? `${Math.round((stats.wins / stats.hands) * 100)}%` : '—'}</dd>
         </div>
         <div>
-          <dt>Net</dt>
+          <dt>{t('Net')}</dt>
           <dd className={stats.net < 0 ? 'negative' : 'positive'}>{signed(stats.net)}</dd>
         </div>
       </dl>
       <Sparkline game={game} />
       <button className="text-button" onClick={open}>
-        View tracker <ArrowRight size={16} />
+        {t('View tracker')} <ArrowRight size={16} />
       </button>
     </aside>
-  );
-}
-export function Dialog({
-  title,
-  children,
-  close,
-  wide = false,
-}: {
-  title: string;
-  children: React.ReactNode;
-  close: () => void;
-  wide?: boolean;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className={`dialog ${wide ? 'wide' : ''}`}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          const r = e.currentTarget.getBoundingClientRect();
-          if (
-            e.clientX < r.left ||
-            e.clientX > r.right ||
-            e.clientY < r.top ||
-            e.clientY > r.bottom
-          )
-            close();
-        }
-      }}
-      aria-labelledby="dialog-title"
-    >
-      <div className="dialog-heading">
-        <h2 id="dialog-title">{title}</h2>
-        <button className="icon-button" aria-label="Close dialog" onClick={close} autoFocus>
-          <X size={22} />
-        </button>
-      </div>
-      {children}
-    </dialog>
   );
 }
 function exportHistory(game: Game) {
@@ -140,24 +97,24 @@ export function Tracker({
 }) {
   const s = game.stats;
   return (
-    <Dialog title="Your time at the table" close={close} wide>
+    <Dialog title={t('Your time at the table')} close={close} wide>
       <p className="dialog-intro">
-        Every hand tells a story. Your session is saved on this device.
+        {t('Every hand tells a story. Your session is saved on this device.')}
       </p>
       <div className="tracker-hero">
         <div>
-          <span className="eyeline">Bankroll</span>
+          <span className="eyeline">{t('Bankroll')}</span>
           <strong>
-            {credits(game.balance)} <small>credits</small>
+            {credits(game.balance)} <small>{t('credits')}</small>
           </strong>
         </div>
         <div>
-          <span className="eyeline">Net result</span>
+          <span className="eyeline">{t('Net result')}</span>
           <strong className={s.net < 0 ? 'negative' : 'positive'}>{signed(s.net)}</strong>
         </div>
       </div>
       <Sparkline game={game} large />
-      <p className="setting-note">Cumulative net result · added credits excluded</p>
+      <p className="setting-note">{t('Cumulative net result · added credits excluded')}</p>
       <AccuracyStats game={game} />
       <div className="tracker-grid">
         {[
@@ -176,25 +133,25 @@ export function Tracker({
             'Current streak',
             s.streak === 0
               ? '—'
-              : `${Math.abs(s.streak)} ${s.streak > 0 ? (s.streak === 1 ? 'win' : 'wins') : s.streak === -1 ? 'loss' : 'losses'}`,
+              : `${Math.abs(s.streak)} ${s.streak > 0 ? t(s.streak === 1 ? 'win' : 'wins') : t(s.streak === -1 ? 'loss' : 'losses')}`,
           ],
         ].map(([label, val]) => (
           <div key={label}>
-            <span>{label}</span>
+            <span>{t(label as string)}</span>
             <b>{val}</b>
           </div>
         ))}
       </div>
       <div className="history-heading">
         <h3>
-          Hand history <span>Last 100 rounds</span>
+          {t('Hand history')} <span>{t('Last 100 rounds')}</span>
         </h3>
         <button
           className="text-button"
           disabled={!game.history.length}
           onClick={() => exportHistory(game)}
         >
-          <ArrowDownToLine size={16} /> Export CSV
+          <ArrowDownToLine size={16} /> {t('Export CSV')}
         </button>
       </div>
       {game.history.length ? (
@@ -202,12 +159,12 @@ export function Tracker({
           <table>
             <thead>
               <tr>
-                <th>Round</th>
-                <th>Your cards</th>
-                <th>Dealer</th>
-                <th>Result</th>
-                <th>Strategy</th>
-                <th>Net</th>
+                <th>{t('Round')}</th>
+                <th>{t('Your cards')}</th>
+                <th>{t('Dealer')}</th>
+                <th>{t('Result')}</th>
+                <th>{t('Basic strategy')}</th>
+                <th>{t('Net')}</th>
               </tr>
             </thead>
             <tbody>
@@ -216,22 +173,26 @@ export function Tracker({
                   <td>#{r.id}</td>
                   <td>
                     {r.player.map((p, i) => (
-                      <div key={i}>{p}</div>
+                      <div key={i}>
+                        <SuitText>{p}</SuitText>
+                      </div>
                     ))}
                   </td>
-                  <td>{r.dealer > 21 ? 'Bust' : r.dealer}</td>
+                  <td>{r.dealer > 21 ? t('Bust') : r.dealer}</td>
                   <td>
-                    {r.results.join(' / ')}
+                    {r.results.map(tResult).join(' / ')}
                     {r.insuranceBet > 0 && (
-                      <small className="insurance-result">Insurance {signed(r.insuranceNet)}</small>
+                      <small className="insurance-result">
+                        {t('Insurance')} {signed(r.insuranceNet)}
+                      </small>
                     )}
                   </td>
                   <td className="history-accuracy">
                     {!r.accuracy
-                      ? 'Ungraded'
+                      ? t('Ungraded')
                       : r.accuracy.decisions.length
-                        ? `${r.accuracy.decisions.filter((d) => d.correct).length}/${r.accuracy.decisions.length} decisions`
-                        : 'No decision'}
+                        ? `${r.accuracy.decisions.filter((d) => d.correct).length}/${r.accuracy.decisions.length} ${t('decisions')}`
+                        : t('No decision')}
                   </td>
                   <td className={r.net < 0 ? 'negative' : 'positive'}>{signed(r.net)}</td>
                 </tr>
@@ -242,90 +203,16 @@ export function Tracker({
       ) : (
         <div className="empty-history">
           <span>♤</span>
-          <p>Your first chapter is still to come.</p>
-          <small>Deal a hand to start your tracker.</small>
+          <p>{t('Your first chapter is still to come.')}</p>
+          <small>{t('Deal a hand to start your tracker.')}</small>
         </div>
       )}
       <div className="tracker-footer">
-        <span>Virtual credits · no real-money wagering</span>
+        <span>{t('Virtual credits · no real-money wagering')}</span>
         <button className="text-button" disabled={!canBet(game)} onClick={reset}>
-          <RotateCcw size={15} /> Reset session
+          <RotateCcw size={15} /> {t('Reset session')}
         </button>
       </div>
-    </Dialog>
-  );
-}
-export function Rules({ close, settings }: { close: () => void; settings: Settings }) {
-  return (
-    <Dialog title="The house rules" close={close}>
-      <p className="dialog-intro">A classic game. A few things to know before you settle in.</p>
-      <ol className="rules-list">
-        <li>
-          <b>Get closer to 21.</b>
-          <p>Beat the dealer without going over. Face cards count as 10; aces count as 1 or 11.</p>
-        </li>
-        <li>
-          <b>Blackjack pays 3:2.</b>
-          <p>
-            An ace and a ten-value card on your first two cards is blackjack. Other wins pay 1:1.
-            Equal totals push and return your wager.
-          </p>
-        </li>
-        <li>
-          <b>The dealer stands on all 17s.</b>
-          <p>
-            Six decks. The dealer checks for blackjack before your turn. The shoe reshuffles between
-            rounds when fewer than 80 cards remain.
-          </p>
-        </li>
-        <li>
-          <b>Make your move.</b>
-          <p>
-            Hit to take a card, or stand. Double any two-card hand for one final card. Split a
-            equal-value pairs, including different ten-value cards, into equal wagers. You may
-            re-split the active pair up to four hands total, with an extra wager each time. Finish
-            the active hand before the next receives its card. You may double after splitting. Split
-            aces receive one card each, dealt in sequence; they cannot be re-split or doubled. A
-            split 21 pays 1:1.
-          </p>
-        </li>
-        <li>
-          <b>Insurance & late surrender.</b>
-          <p>
-            Against an Ace, accept or decline a half-bet insurance wager before the dealer peeks.
-            Insurance pays 2:1 on dealer blackjack. Against an Ace or a ten-value card, the dealer
-            visibly checks the hole card. Once blackjack is ruled out, you may surrender your
-            original two-card hand for half your wager back. No surrender after hitting, doubling or
-            splitting.
-          </p>
-        </li>
-        <li>
-          <b>Your table, your pace.</b>
-          <p>
-            Wagers: 10–500 virtual credits in steps of 5. No purchases or cash-out. If your bankroll
-            falls below 10, you can add 2,500 credits and keep all your stats, including cumulative
-            losses. If you cannot afford a split or double, you can confirm that move with debt,
-            including on split hands. Debt and your consent stay across rounds and reloads until
-            your bankroll is positive again. Restart in the tracker to clear your session.
-          </p>
-        </li>
-      </ol>
-      <div className="shortcuts desktop-only">
-        <span>Keyboard</span>
-        {settings.hotkeys ? (
-          SHORTCUTS.map(([action, label]) => (
-            <span key={action}>
-              <kbd>{keyLabel(settings.keys[action])}</kbd> {label}
-            </span>
-          ))
-        ) : (
-          <span>Shortcuts are disabled in Settings.</span>
-        )}
-      </div>
-      <p className="rules-note">
-        Music and effects begin with your first interaction. Open Settings to adjust each volume,
-        dealing speed, motion, and keyboard shortcuts.
-      </p>
     </Dialog>
   );
 }
