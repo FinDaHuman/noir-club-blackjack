@@ -53,10 +53,11 @@ async function assertViewport(page: Page) {
   await page.evaluate(() => window.scrollTo(0, 500));
   expect(await page.evaluate(() => scrollY)).toBe(0);
 }
+const MIN_MOTION_SAMPLES = 30;
 async function monitorCards(page: Page, duration = 2400, protectHeader = false) {
   await page.bringToFront();
   await page.evaluate(
-    ({ duration, protectHeader }) => {
+    ({ duration, protectHeader, minSamples }) => {
       const monitor = { failures: [] as string[], samples: 0, done: false, duration };
       (window as any).__cardMonitor = monitor;
       const started = performance.now();
@@ -100,7 +101,8 @@ async function monitorCards(page: Page, duration = 2400, protectHeader = false) 
             parent = parent.parentElement;
           }
         });
-        if (performance.now() - started >= duration) {
+        // A slow runner stretches the 32ms interval, so keep sampling until there are enough reads.
+        if (performance.now() - started >= duration && monitor.samples > minSamples) {
           monitor.done = true;
           clearInterval(timer);
         }
@@ -110,7 +112,7 @@ async function monitorCards(page: Page, duration = 2400, protectHeader = false) 
       timer = window.setInterval(measure, 32);
       measure();
     },
-    { duration, protectHeader },
+    { duration, protectHeader, minSamples: MIN_MOTION_SAMPLES },
   );
 }
 async function assertMotion(page: Page) {
@@ -120,7 +122,9 @@ async function assertMotion(page: Page) {
       timeout: duration + 5000,
     })
     .toBe(true);
-  expect(await page.evaluate(() => (window as any).__cardMonitor.samples)).toBeGreaterThan(30);
+  expect(await page.evaluate(() => (window as any).__cardMonitor.samples)).toBeGreaterThan(
+    MIN_MOTION_SAMPLES,
+  );
   expect(await page.evaluate(() => (window as any).__cardMonitor.failures)).toEqual([]);
 }
 async function assertHandClearance(page: Page) {
